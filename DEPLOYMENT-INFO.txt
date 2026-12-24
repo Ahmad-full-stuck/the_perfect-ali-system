@@ -1,0 +1,7 @@
+Noor | Exact Cloudflare Pages deployment snapshot
+Project: noor-focus-system
+Deployment ID: 03e3d8b5-7934-4295-8e79-088bc5e452ee
+Deployment URL: https://03e3d8b5.noor-focus-system.pages.dev/
+Deployment created: 2026-12-23T19:24:05.905244Z
+Source commit: fbdd45f29ff32c5f7863df4ee884cac1d87756c2
+This archive contains the 30 published static assets verified against Cloudflare's deployment MD5 manifest.
