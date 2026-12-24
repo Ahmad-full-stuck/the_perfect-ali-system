@@ -16,6 +16,7 @@ jobs:
             "/css/noor-fixes.css" \
             "/css/auth.css" \
             "/css/ai.css" \
+            "/css/ribat-features.css" \
             "/js/security.js" \
             "/js/lock.js" \
             "/js/store.js" \

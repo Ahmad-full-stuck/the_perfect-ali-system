@@ -2281,7 +2281,11 @@
   function addJournal(b) {
     b = b || {};
     var body = String(b.body || '').trim();
-    if (!body) throw new Error('المحتوى مطلوب');
+    var attachments = Array.isArray(b.attachments) ? b.attachments.filter(function (a) {
+      return a && (a.type === 'image' || a.type === 'audio' || a.type === 'file') &&
+        typeof a.data === 'string' && a.data.slice(0, 5) === 'data:' && a.data.length <= 600000;
+    }).slice(0, 12) : [];
+    if (!body && !attachments.length) throw new Error('المحتوى مطلوب');
     var journalDate = String(b.date || todayStr());
     if (!validDateString(journalDate)) throw new Error('تاريخ التدوينة غير صالح');
     var journalType = checkedChoice(b.type, [
@@ -2308,6 +2312,7 @@
       space: journalSpace, tags: String(b.tags || ''),
       period_day: periodDay,
       period_start: periodStart, period_end: periodEnd,
+      attachments: attachments.length ? attachments : undefined,
       created_at: now()
     };
     db.journal.push(j);
