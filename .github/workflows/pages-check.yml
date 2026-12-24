@@ -1,0 +1,23 @@
+name: pages-check
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Pages URLs
+        run: |
+          fail=0
+          for u in \
+            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/" \
+            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/index.html" \
+            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/css/style.css" \
+            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/css/noor-fixes.css" \
+            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/js/app.js" \
+            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/js/store.js" \
+            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/fonts/thmanyah-sans-400.woff2"; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" -L --max-time 25 "$u" || echo 000)
+            echo "$code  $u"
+            if [ "$code" != "200" ]; then fail=1; fi
+          done
+          exit $fail
