@@ -5,17 +5,33 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Check Pages URLs
+      - name: Check Pages URLs (all system assets)
         run: |
           fail=0
-          for u in \
-            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/" \
-            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/index.html" \
-            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/css/style.css" \
-            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/css/noor-fixes.css" \
-            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/js/app.js" \
-            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/js/store.js" \
-            "https://ahmad-full-stuck.github.io/the_perfect-ali-system/fonts/thmanyah-sans-400.woff2"; do
+          base="https://ahmad-full-stuck.github.io/the_perfect-ali-system"
+          for p in \
+            "/" \
+            "/index.html" \
+            "/css/style.css" \
+            "/css/noor-fixes.css" \
+            "/css/auth.css" \
+            "/css/ai.css" \
+            "/js/security.js" \
+            "/js/lock.js" \
+            "/js/store.js" \
+            "/js/app.js" \
+            "/js/cloud-sync.js" \
+            "/js/simulation-runtime.js" \
+            "/js/ai.js" \
+            "/js/ai-ui.js" \
+            "/fonts/thmanyah-sans-300.woff2" \
+            "/fonts/thmanyah-sans-400.woff2" \
+            "/fonts/thmanyah-sans-500.woff2" \
+            "/fonts/thmanyah-sans-700.woff2" \
+            "/fonts/thmanyah-sans-900.woff2" \
+            "/fonts/thmanyah-serif-400.woff2" \
+            "/fonts/thmanyah-serif-700.woff2"; do
+            u="$base$p"
             code=$(curl -sS -o /dev/null -w "%{http_code}" -L --max-time 25 "$u" || echo 000)
             echo "$code  $u"
             if [ "$code" != "200" ]; then fail=1; fi

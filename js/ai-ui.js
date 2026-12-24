@@ -461,9 +461,8 @@
       orig.apply(this, arguments);
       var body = document.querySelector('#modalBody');
       if (!body) return;
-      var actions = body.querySelector('.modal-actions');
-      if (!actions || body.querySelector('.noor-ai-settings')) return;
-      actions.insertAdjacentHTML('beforebegin', aiSettingsHTML());
+      if (body.querySelector('.noor-ai-settings')) return;
+      body.insertAdjacentHTML('afterbegin', aiSettingsHTML()); /* أولاً — يُرى دون بحث */
       bindAISettings();
       injectedSettings = true;
     };
