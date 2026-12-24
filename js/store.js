@@ -1,4 +1,4 @@
-/* نور المتكامل — طبقة البيانات
+/* رِباط المتكامل — طبقة البيانات
    المصدر الدائم: قاعدة SQLite على الخادم (/api/sync) عبر جسر تلقائي.
    النسخة المحلية (localStorage) تعمل كنسخة فورية ودعم دون اتصال.
    كل الوظائف متزامنة، آمنة، ولا تعتمد على أي مكتبة خارجية. */
@@ -2860,7 +2860,7 @@
   function migrateLegacySnapshot(snapshot) {
     var old = snapshot && snapshot.data && snapshot.data.settings ? snapshot.data : snapshot;
     if (!old || !old.settings || typeof old.settings !== 'object') {
-      throw new Error('صيغة خزنة نور القديمة غير صالحة؛ لم تُعدّل أي بيانات.');
+      throw new Error('صيغة خزنة رِباط القديمة غير صالحة؛ لم تُعدّل أي بيانات.');
     }
     var next = fresh();
     next.settings = Object.assign({}, next.settings, clone(old.settings));

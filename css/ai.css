@@ -1,0 +1,228 @@
+/* ==========================================================================
+   css/ai.css — واجهة المساعدين (هوية نظام رِباط: ورق وحبر، زوايا حادة)
+   ========================================================================== */
+
+/* ---------- زر المساعد: أسفل زر الإضافة على الجانب المقابل لقائمة الإضافة ---------- */
+#noorAiFab {
+    position: absolute;
+    top: calc(100% + 12px);
+    inset-inline-start: 0; /* القائمة تُحاذى إلى الحافة السفلية المقابلة — الزاوية بينهما >90° */
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--btn-h);
+    padding: 0 var(--space-3);
+    background: var(--white);
+    color: var(--text);
+    border: var(--border-w-strong) solid var(--text);
+    border-radius: 0;
+    font-family: var(--font);
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    cursor: pointer;
+    z-index: 940; /* تحت قائمة الإضافة (950) ولا يحجبها */
+    box-shadow: var(--shadow-md);
+    /* هوامش آمنة: لا يلامس حواف الشاشة ولا المناطق المحظورة */
+    margin-inline-start: max(0px, env(safe-area-inset-left, 0px));
+    margin-top: env(safe-area-inset-top, 0px);
+}
+#noorAiFab .ai-fab-ic {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    background: var(--paper);
+    border: var(--border-w) solid var(--border-light);
+    font-size: var(--fs-sm);
+}
+#noorAiFab:hover { background: var(--wash-warm); }
+#noorAiFab:focus-visible { outline: none; box-shadow: var(--ring); }
+
+@media (max-width: 600px) {
+    #noorAiFab .ai-fab-label { display: none; }
+    #noorAiFab { padding: 0 var(--space-2); }
+}
+
+/* ---------- نافذة المحادثة ---------- */
+.noor-ai-chat {
+    position: fixed;
+    top: calc(var(--space-16, 96px) + env(safe-area-inset-top, 0px));
+    inset-inline-start: max(16px, env(safe-area-inset-left, 0px));
+    width: min(420px, calc(100vw - 32px));
+    max-height: min(70vh, calc(100vh - 140px));
+    display: flex;
+    flex-direction: column;
+    background: var(--white);
+    border: var(--border-w-strong) solid var(--text);
+    box-shadow: var(--shadow-lg);
+    z-index: 1200;
+}
+.noor-ai-chat.hidden { display: none; }
+.noor-ai-chat.fullscreen {
+    top: max(16px, env(safe-area-inset-top, 0px));
+    inset-inline-start: max(16px, env(safe-area-inset-left, 0px));
+    inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
+    width: auto;
+    max-height: calc(100vh - 32px - env(safe-area-inset-bottom, 0px));
+}
+.noor-ai-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: var(--border-w) solid var(--border);
+    background: var(--paper);
+}
+.noor-ai-agent-sel { flex: 1; min-width: 0; height: 34px; font-size: var(--fs-sm); }
+.noor-ai-head-actions { display: inline-flex; gap: var(--space-1); flex-shrink: 0; }
+.noor-ai-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-height: 120px;
+}
+.noor-ai-empty { margin: auto; text-align: center; color: var(--ink-3); }
+.noor-ai-empty p { font-size: var(--fs-sm); margin-top: var(--space-2); }
+.noor-ai-msg {
+    max-width: 92%;
+    padding: var(--space-2) var(--space-3);
+    border: var(--border-w) solid var(--border-light);
+    background: var(--paper);
+    font-size: var(--fs-sm);
+}
+.noor-ai-msg.from-user {
+    align-self: flex-start;
+    background: var(--white);
+    border-color: var(--text);
+}
+.noor-ai-msg.from-agent { align-self: flex-end; }
+.noor-ai-msg-meta { font-size: var(--fs-xs); color: var(--ink-4); margin-bottom: 4px; }
+.noor-ai-msg-text { white-space: pre-wrap; line-height: 1.7; color: var(--text); }
+.noor-ai-msg.pending .noor-ai-msg-text { color: var(--ink-4); }
+.noor-ai-notice {
+    align-self: stretch;
+    padding: var(--space-2) var(--space-3);
+    border: var(--border-w) dashed var(--border);
+    font-size: var(--fs-sm);
+    color: var(--ink-3);
+    background: var(--bg);
+}
+.noor-ai-notice.error { border-color: var(--danger, #b42318); color: var(--danger, #b42318); }
+.noor-ai-composer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-top: var(--border-w) solid var(--border);
+    background: var(--paper);
+}
+.noor-ai-composer .input { flex: 1; min-width: 0; height: 38px; }
+.noor-ai-attach {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border: var(--border-w) solid var(--border-light);
+    background: var(--white);
+    cursor: pointer;
+}
+.noor-ai-attach-list { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 var(--space-3) var(--space-2); }
+.noor-ai-attach-x { border: 0; background: none; cursor: pointer; color: var(--ink-4); }
+
+/* ---------- بطاقات الموافقة ---------- */
+.noor-ai-proposal {
+    border: var(--border-w-strong) solid var(--text);
+    background: var(--white);
+    padding: var(--space-3);
+    margin-bottom: var(--space-2);
+}
+.noor-ai-proposal-title { font-weight: 700; font-size: var(--fs-sm); }
+.noor-ai-proposal-meta { font-size: var(--fs-xs); color: var(--ink-3); margin-top: 4px; }
+.noor-ai-proposal-diff { font-size: var(--fs-sm); margin-top: var(--space-2); display: grid; gap: 4px; }
+.noor-ai-proposal-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.noor-ai-proposal.approved { border-color: var(--ok, #067647); }
+.noor-ai-proposal.rejected { opacity: 0.7; }
+
+/* ---------- لوحة النشاط ---------- */
+.noor-ai-activity {
+    position: fixed;
+    top: calc(var(--space-16, 96px) + env(safe-area-inset-top, 0px));
+    inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
+    width: min(360px, calc(100vw - 32px));
+    max-height: min(70vh, calc(100vh - 140px));
+    overflow-y: auto;
+    background: var(--white);
+    border: var(--border-w-strong) solid var(--text);
+    box-shadow: var(--shadow-lg);
+    padding: var(--space-3);
+    z-index: 1210;
+}
+.noor-ai-activity.hidden { display: none; }
+.noor-ai-act-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3); }
+.noor-ai-act-sec-t { font-size: var(--fs-xs); color: var(--ink-4); margin: var(--space-3) 0 var(--space-2); font-weight: 700; }
+.noor-ai-act-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border-light);
+    font-size: var(--fs-sm);
+}
+.noor-ai-act-item small { margin-inline-start: auto; color: var(--ink-4); }
+
+/* ---------- الإعدادات ---------- */
+.noor-ai-settings { border-top: var(--border-w-strong) solid var(--text); margin-top: var(--space-4); padding-top: var(--space-3); }
+.noor-ai-set-title { font-family: var(--font-title); font-size: var(--fs-lg, 17px); font-weight: 700; margin-bottom: var(--space-2); }
+.noor-ai-privacy {
+    font-size: var(--fs-sm);
+    background: var(--bg);
+    border: var(--border-w) solid var(--border-light);
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
+}
+.noor-ai-set-sec { margin-bottom: var(--space-4); }
+.noor-ai-set-sec h4 { font-size: var(--fs-sm); font-weight: 700; margin-bottom: var(--space-2); color: var(--ink-2); }
+.noor-ai-agent-ed { border: var(--border-w) solid var(--border-light); padding: var(--space-2); margin-bottom: var(--space-2); background: var(--paper); }
+.noor-ai-agent-ed summary { cursor: pointer; font-size: var(--fs-sm); }
+.noor-ai-agent-ed .field { margin-top: var(--space-2); }
+.noor-ai-paid { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); margin-top: var(--space-2); }
+.noor-ai-crit { display: flex; align-items: center; gap: var(--space-2); margin-bottom: 6px; }
+.noor-ai-crit .input { flex: 1; height: 34px; font-size: var(--fs-sm); }
+.noor-ai-crit-w { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--ink-3); flex-shrink: 0; }
+.noor-ai-crit-w input { width: 48px; height: 30px; font-size: var(--fs-sm); }
+.noor-ai-stages {
+    font-size: var(--fs-sm);
+    color: var(--ink-2);
+    background: var(--bg);
+    border: var(--border-w) solid var(--border-light);
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-2);
+    font-weight: 700;
+}
+.noor-ai-tools { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.noor-ai-tool { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--ink-2); }
+.noor-ai-narr-list { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.noor-ai-narr {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border-light);
+    padding-bottom: 6px;
+    font-size: var(--fs-sm);
+}
+.noor-ai-narr small { color: var(--ink-4); }
+
+/* ---------- بطاقة ناصح المستقلة ---------- */
+.noor-adv-card { border-inline-start: 4px solid var(--accent); }
+.noor-adv-text { font-size: var(--fs-md, 15px); line-height: 1.8; }
+
+@media (max-width: 600px) {
+    .noor-ai-chat { inset-inline-start: 8px; inset-inline-end: 8px; width: auto; }
+    .noor-ai-activity { inset-inline-start: 8px; inset-inline-end: 8px; width: auto; }
+}
