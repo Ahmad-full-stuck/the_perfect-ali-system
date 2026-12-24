@@ -291,6 +291,12 @@
     db.journal.forEach(function (j) { if (j.archived_at === undefined) j.archived_at = null; });
     db.captures.forEach(function (c) { if (c.converted_to === undefined) c.converted_to = ''; });
     db.barrier_hosts.forEach(function (h) { if (h.used_at === undefined) h.used_at = null; });
+    /* القيم: المدة الافتراضية سنة واحدة تبدأ من بداية الخطة */
+    db.values.forEach(function (v, index) {
+      if (!Number.isInteger(Number(v.duration_days)) || Number(v.duration_days) < 1) v.duration_days = 365;
+      if (!validDateString(v.start_date)) v.start_date = db.settings.plan_start || todayStr();
+      if (!Number.isFinite(Number(v.sort))) v.sort = (index + 1) * 100;
+    });
   }
   function load() {
     try {
@@ -1651,11 +1657,41 @@
   }
 
   /* ===== القيم والأهداف ===== */
-  function getValues() { return clone(active(db.values)); }
+  function valueSort(a, b) {
+    return num(a.sort, 0) - num(b.sort, 0) ||
+      String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
+      String(a.id || '').localeCompare(String(b.id || ''));
+  }
+  function getValues() {
+    return active(db.values).slice().sort(valueSort).map(function (v) {
+      var goals = active(db.goals).filter(function (g) { return String(g.value_id) === String(v.id); })
+        .sort(goalOrder);
+      return {
+        id: v.id, name: v.name, notes: v.notes || '',
+        duration_days: Math.max(1, num(v.duration_days, 365)),
+        start_date: validDateString(v.start_date) ? v.start_date : (db.settings.plan_start || todayStr()),
+        sort: num(v.sort, 0), created_at: v.created_at,
+        goal_count: goals.length,
+        goals: goals.map(function (g) { return getGoals().find(function (x) { return String(x.id) === String(g.id); }); })
+          .filter(Boolean)
+      };
+    });
+  }
   function addValue(b) {
+    b = b || {};
     var name = String(b.name || '').trim();
     if (!name) throw new Error('اسم القيمة مطلوب');
-    var v = { id: uid(), name: name, notes: String(b.notes || ''), created_at: now(), archived_at: null };
+    var start = b.start_date === undefined
+      ? (validDateString(db.settings.plan_start) ? db.settings.plan_start : todayStr())
+      : String(b.start_date || '').slice(0, 10);
+    if (!validDateString(start)) throw new Error('تاريخ بداية القيمة غير صالح');
+    var duration = b.duration_days === undefined ? 365 : checkedGoalDuration(b.duration_days);
+    var v = {
+      id: uid(), name: name, notes: String(b.notes || ''),
+      duration_days: duration, start_date: start,
+      sort: db.values.reduce(function (max, x) { return Math.max(max, num(x.sort, 0)); }, 0) + 100,
+      created_at: now(), archived_at: null
+    };
     db.values.push(v); save(); return clone(v);
   }
   function updateValue(id, b) {
@@ -1666,7 +1702,36 @@
     if (!nextName) throw new Error('اسم القيمة مطلوب');
     v.name = nextName;
     if (b.notes !== undefined) v.notes = String(b.notes || '');
+    if (b.duration_days !== undefined) v.duration_days = checkedGoalDuration(b.duration_days);
+    if (b.start_date !== undefined) {
+      var start = String(b.start_date || '').slice(0, 10);
+      if (!validDateString(start)) throw new Error('تاريخ بداية القيمة غير صالح');
+      v.start_date = start;
+    }
+    if (b.sort !== undefined && Number.isFinite(Number(b.sort))) v.sort = Number(b.sort);
     save(); return clone(v);
+  }
+  /* توزيع أهداف القيمة تسلسلياً داخل مدة القيمة نفسها */
+  function distributeValueGoals(valueId) {
+    var value = find(db.values, valueId);
+    if (!value || value.archived_at) throw new Error('القيمة غير موجودة أو مؤرشفة');
+    var start = validDateString(value.start_date) ? value.start_date : (db.settings.plan_start || todayStr());
+    var total = Math.max(1, num(value.duration_days, 365));
+    var goals = active(db.goals).filter(function (g) { return String(g.value_id) === String(valueId); }).sort(goalOrder);
+    var cursor = start;
+    goals.forEach(function (g) {
+      var duration = checkedGoalDuration(g.duration_days || 7);
+      var end = addDays(cursor, duration - 1);
+      g.schedule_mode = 'range';
+      g.duration_days = duration;
+      g.start_date = cursor;
+      g.end_date = end;
+      cursor = addDays(end, 1);
+    });
+    value.start_date = start;
+    value.duration_days = Math.max(total, dayDiff(start, cursor) + 1);
+    save();
+    return clone(getValues().find(function (v) { return String(v.id) === String(valueId); }));
   }
   function archiveValue(id) {
     var value = find(db.values, id);
@@ -3223,6 +3288,7 @@
     deleteStudySubject: deleteStudySubject, toggleStudyTask: toggleStudyTask,
     linkLibraryToProject: linkLibraryToProject, unlinkLibraryFromProject: unlinkLibraryFromProject,
     getValues: getValues, addValue: addValue, updateValue: updateValue, archiveValue: archiveValue,
+    distributeValueGoals: distributeValueGoals,
     getGoals: getGoals, addGoal: addGoal, updateGoal: updateGoal, reorderGoals: reorderGoals, autoScheduleGoals: autoScheduleGoals, archiveGoal: archiveGoal,
     getGoalEvals: getGoalEvals, addGoalEval: addGoalEval,
     getHabits: getHabits, addHabit: addHabit, updateHabit: updateHabit, archiveHabit: archiveHabit,
