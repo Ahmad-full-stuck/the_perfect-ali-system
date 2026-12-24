@@ -15,7 +15,7 @@
   /* مفاتيح نظام المساعدين: تُخزَّن فعلياً (تبقى بعد إعادة التحميل) وتُعامل
      كبيانات محلية الجهاز — لا تُزامَن مع الخزنة ولا تُرسل لأي خادم. */
   var AI_KEYS = ['noor.ai.config.v1', 'noor.ai.memory.v1', 'noor.ai.activity.v1',
-    'noor.ai.advice.v1', 'noor.ai.narrations.v1', 'noor.ai.proposals.v1'];
+    'noor.ai.advice.v1', 'noor.ai.narrations.v1', 'noor.ai.proposals.v1', 'noor.profile.v1'];
   var persistentKeys = new Set([META_KEY, CACHE_KEY, CONFLICT_KEY, 'noor.sound', 'noor_hide_sidebar'].concat(AI_KEYS));
   var internalKeys = new Set(['noor_dirty', 'noor_last_change', 'noor_unlocked'].concat(AI_KEYS));
   var syncTimer = null;

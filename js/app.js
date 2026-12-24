@@ -9,7 +9,7 @@
   var state = {
     page: 'today',
     timer: { mode: 'pomodoro', total: 0, left: 0, running: false, iv: null, endAt: 0, cycles: 0, projectId: null, taskId: null, subjectId: null, title: '' },
-    fabOpen: false, captureOpen: false, journalFilter: '', journalSpace: '', journalView: 'entries', experienceFilter: '', libSearch: '',
+    fabOpen: false, captureOpen: false, journalFilter: '', journalSpace: '', journalView: 'entries', experienceFilter: '', libSearch: '', archiveFilter: '',
   };
 
   var PAGE = {
@@ -2162,13 +2162,14 @@
         (j.tags ? '<div class="meta-line" style="margin-top:6px">' + String(j.tags).split(',').map(function (x) {
           return '<span class="chip chip-auto">' + esc(x.trim()) + '</span>';
         }).join('') + '</div>' : '') +
-        '<p class="journal-entry__body">' + nl2br(j.body) + '</p>' + relatedHtml +
+        '<p class="journal-entry__body">' + nl2br(j.body) + '</p>' + relatedHtml + attachmentsHTML(j.attachments) +
         '<div class="journal-entry__actions"><button class="btn btn-sm btn-ghost" onclick="NoorApp.archiveJournal(' + jsString(j.id) + ')">أرشفة</button></div>' +
         '</div></div>';
     }).join('') : '<div class="empty-box"><strong>لا توجد تدوينات</strong><p>سجل يومك، مشاعرك، قراراتك، وأفكارك.</p></div>';
     $('#content').innerHTML = html;
   }
   function openJournal(preset, space) {
+    journalDraft = [];
     var types = ['يومية','مشاعر','قرار','فكرة','معرفة','مراجعة أسبوعية','مراجعة شهرية'];
     var isReview = preset === 'مراجعة أسبوعية' || preset === 'مراجعة شهرية';
     var prompts = [
@@ -2204,7 +2205,17 @@
       (isReview ? '' : '<div class="field"><label>المزاج (اختياري)</label><input class="input" id="j-mood"></div>' +
         '<div class="field"><label>الوسوم (افصل بفاصلة)</label><input class="input" id="j-tags" placeholder="عمل، تعلم، صحة"></div>') +
       reviewFields +
+      '<div class="field jr-attach"><label>المرفقات — صورة · تسجيل صوتي · ملف</label>' +
+        '<div class="jr-attach-bar">' +
+          '<button type="button" class="btn btn-sm jr-att-btn" id="jr-pick-img">📷 صورة</button>' +
+          '<button type="button" class="btn btn-sm jr-att-btn" id="jr-rec-btn">🎤 تسجيل صوت</button>' +
+          '<button type="button" class="btn btn-sm jr-att-btn" id="jr-pick-file">📎 ملف</button>' +
+          '<span class="jr-rec-time" id="jr-rec-time" hidden></span>' +
+        '</div>' +
+        '<div class="jr-attach-list" id="jr-attach-list"></div></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveJournal()">حفظ</button><button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
+    bindJournalAttach();
+    renderAttachList();
   }
   function saveJournal() {
     var type = $('#j-type').value;
@@ -2215,19 +2226,223 @@
           return answer ? '**' + field.getAttribute('data-review-prompt') + '**\n' + answer : '';
         }).filter(Boolean).join('\n\n')
       : ($('#j-body') ? $('#j-body').value.trim() : '');
-    if (!body) return toast(reviewAnswers.length ? 'اكتب إجابة واحدة على الأقل' : 'اكتب المحتوى', 'bad');
+    if (!body && !journalDraft.length) return toast(reviewAnswers.length ? 'اكتب إجابة واحدة على الأقل' : 'اكتب المحتوى أو أضف مرفقاً', 'bad');
     tryFn(function () {
       S.addJournal({
         type: type, date: $('#j-date').value || S.todayStr(), title: $('#j-title').value.trim(),
         mood: $('#j-mood') ? $('#j-mood').value.trim() : '',
         tags: $('#j-tags') ? $('#j-tags').value : '',
         body: body, space: $('#j-space').value,
+        attachments: journalDraft.length ? journalDraft.slice() : undefined,
         period_day: type === 'مراجعة أسبوعية' || type === 'مراجعة شهرية' ? S.planDay() : null
       });
+      journalDraft = [];
       closeModal();
       renderJournal();
       if (reviewAnswers.length) toast('حُفظت المراجعة ضمن يومياتك');
     });
+  }
+  /* ===== مرفقات اليوميات: صورة · تسجيل صوتي · ملف ===== */
+  var journalDraft = [];
+  var jrRec = { rec: null, timer: null, started: 0 };
+  function bindJournalAttach() {
+    var img = $('#jr-pick-img'), rec = $('#jr-rec-btn'), file = $('#jr-pick-file');
+    if (!img) return;
+    img.onclick = function () { pickJournalFile('image'); };
+    file.onclick = function () { pickJournalFile('file'); };
+    rec.onclick = toggleJournalRec;
+  }
+  function pickJournalFile(kind) {
+    var input = document.createElement('input');
+    input.type = 'file';
+    if (kind === 'image') { input.accept = 'image/*'; input.setAttribute('capture', 'environment'); }
+    input.onchange = function () {
+      var f = input.files && input.files[0];
+      if (!f) return;
+      if (kind === 'image') return readJournalImage(f);
+      if (f.size > 5 * 1024 * 1024) return toast('الملف أكبر من 5 ميغابايت', 'bad');
+      readJournalData(f, 'file', f.name || 'ملف', f.type || 'application/octet-stream');
+    };
+    input.click();
+  }
+  function readJournalData(f, type, name, mime) {
+    var r = new FileReader();
+    r.onload = function () {
+      journalDraft.push({ type: type, name: name, mime: mime, size: f.size || String(r.result).length, data: r.result });
+      renderAttachList();
+    };
+    r.readAsDataURL(f);
+  }
+  function readJournalImage(f) {
+    if (f.size > 8 * 1024 * 1024) return toast('الصورة أكبر من 8 ميغابايت', 'bad');
+    var r = new FileReader();
+    r.onload = function () {
+      var settled = false;
+      var push = function (data) {
+        if (settled) return;
+        settled = true;
+        journalDraft.push({ type: 'image', name: f.name || 'صورة', mime: 'image/jpeg', size: String(data).length, data: data });
+        renderAttachList();
+      };
+      try {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var max = 1080, scale = Math.min(1, max / Math.max(img.width || max, img.height || max));
+            var c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round((img.width || max) * scale));
+            c.height = Math.max(1, Math.round((img.height || max) * scale));
+            var ctx = c.getContext('2d');
+            if (!ctx) return push(r.result);
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            push(c.toDataURL('image/jpeg', 0.75));
+          } catch (e) { push(r.result); }
+        };
+        img.onerror = function () { push(r.result); };
+        img.src = r.result;
+        setTimeout(function () { push(r.result); }, 900);
+      } catch (e) { push(r.result); }
+    };
+    r.readAsDataURL(f);
+  }
+  function toggleJournalRec() {
+    var btn = $('#jr-rec-btn');
+    if (!btn) return;
+    if (jrRec.rec && jrRec.rec.state === 'recording') { try { jrRec.rec.stop(); } catch (e) {} return; }
+    if (!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return toast('التسجيل الصوتي غير مدعوم في هذا المتصفح', 'bad');
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var chunks = [];
+      var rec = new MediaRecorder(stream);
+      jrRec.rec = rec;
+      jrRec.started = Date.now();
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = function () {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        if (jrRec.timer) { clearInterval(jrRec.timer); jrRec.timer = null; }
+        var time = $('#jr-rec-time');
+        if (time) { time.hidden = true; time.textContent = ''; }
+        btn.classList.remove('rec-on');
+        btn.textContent = '🎤 تسجيل صوت';
+        try {
+          var blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+          var r = new FileReader();
+          r.onload = function () {
+            journalDraft.push({ type: 'audio', name: 'تسجيل صوتي', mime: blob.type || 'audio/webm', size: blob.size || String(r.result).length, data: r.result });
+            renderAttachList();
+            toast('أُضيف التسجيل الصوتي');
+          };
+          r.readAsDataURL(blob);
+        } catch (e) { toast('تعذر حفظ التسجيل', 'bad'); }
+        jrRec.rec = null;
+      };
+      rec.start();
+      btn.classList.add('rec-on');
+      btn.textContent = '⏹ إيقاف التسجيل';
+      var time0 = $('#jr-rec-time');
+      if (time0) time0.hidden = false;
+      jrRec.timer = setInterval(function () {
+        var sec = Math.floor((Date.now() - jrRec.started) / 1000);
+        var t = $('#jr-rec-time');
+        if (t) t.textContent = '● ' + ('0' + Math.floor(sec / 60)).slice(-2) + ':' + ('0' + (sec % 60)).slice(-2);
+        if (sec >= 60) { try { jrRec.rec.stop(); } catch (e) {} }
+      }, 500);
+    }).catch(function () { toast('تعذر الوصول إلى الميكروفون', 'bad'); });
+  }
+  function renderAttachList() {
+    var box = $('#jr-attach-list');
+    if (!box) return;
+    box.innerHTML = journalDraft.map(function (a, i) {
+      var ic = a.type === 'image' ? '📷' : (a.type === 'audio' ? '🎵' : '📎');
+      return '<span class="jr-att-chip">' + ic + ' ' + esc(a.name) +
+        ' <button type="button" class="jr-att-x" onclick="NoorApp.removeJournalAttach(' + i + ')" aria-label="حذف المرفق">✕</button></span>';
+    }).join('');
+  }
+  function removeJournalAttach(i) {
+    journalDraft.splice(Number(i) || 0, 1);
+    renderAttachList();
+  }
+  function attachmentsHTML(list) {
+    if (!list || !list.length) return '';
+    var imgs = '', auds = '', files = '';
+    list.forEach(function (a) {
+      if (!a || !a.data) return;
+      if (a.type === 'image') imgs += '<a href="' + a.data + '" download><img class="jr-att-img" src="' + a.data + '" alt="' + esc(a.name || 'صورة') + '"></a>';
+      else if (a.type === 'audio') auds += '<audio class="jr-att-audio" controls preload="metadata" src="' + a.data + '"></audio>';
+      else files += '<a class="chip jr-att-file" href="' + a.data + '" download>📎 ' + esc(a.name || 'ملف') + '</a>';
+    });
+    return (imgs || auds || files) ? '<div class="jr-atts">' + imgs + auds + files + '</div>' : '';
+  }
+  /* ===== الصورة الشخصية ===== */
+  function getProfilePhoto() {
+    try {
+      var p = JSON.parse(localStorage.getItem('noor.profile.v1') || 'null');
+      return p && p.photo ? p.photo : '';
+    } catch (e) { return ''; }
+  }
+  function updateProfileUI() {
+    var photo = getProfilePhoto();
+    ['sideAvatar', 'accAvatar'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      if (photo) { el.src = photo; el.hidden = false; }
+      else { el.removeAttribute('src'); el.hidden = true; }
+    });
+    var letter = document.getElementById('brandLetter');
+    if (letter) letter.hidden = !!photo;
+    var preview = document.getElementById('profPreview');
+    if (preview) {
+      if (photo) { preview.src = photo; preview.hidden = false; }
+      else { preview.removeAttribute('src'); preview.hidden = true; }
+    }
+  }
+  function pickProfilePhoto() {
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = function () {
+      var f = input.files && input.files[0];
+      if (!f) return;
+      if (f.size > 6 * 1024 * 1024) return toast('الصورة أكبر من 6 ميغابايت', 'bad');
+      var r = new FileReader();
+      r.onload = function () {
+        var settled = false;
+        var push = function (data) {
+          if (settled) return;
+          settled = true;
+          try {
+            localStorage.setItem('noor.profile.v1', JSON.stringify({ photo: data, updated_at: Date.now() }));
+            updateProfileUI();
+            toast('حُفظت الصورة الشخصية');
+          } catch (e) { toast('تعذر حفظ الصورة (مساحة التخزين ممتلئة)', 'bad'); }
+        };
+        try {
+          var img = new Image();
+          img.onload = function () {
+            try {
+              var c = document.createElement('canvas');
+              c.width = 192; c.height = 192;
+              var ctx = c.getContext('2d');
+              if (!ctx) return push(r.result);
+              var side = Math.min(img.width || 192, img.height || 192);
+              ctx.drawImage(img, ((img.width || side) - side) / 2, ((img.height || side) - side) / 2, side, side, 0, 0, 192, 192);
+              push(c.toDataURL('image/jpeg', 0.85));
+            } catch (e) { push(r.result); }
+          };
+          img.onerror = function () { push(r.result); };
+          img.src = r.result;
+          setTimeout(function () { push(r.result); }, 900);
+        } catch (e) { push(r.result); }
+      };
+      r.readAsDataURL(f);
+    };
+    input.click();
+  }
+  function removeProfilePhoto() {
+    try { localStorage.removeItem('noor.profile.v1'); } catch (e) {}
+    updateProfileUI();
+    toast('حُذفت الصورة الشخصية');
   }
   function filterJournal(type) { state.journalFilter = type; renderJournal(); }
   function filterJournalSpace(space) { state.journalSpace = space; renderJournal(); }
@@ -2592,29 +2807,69 @@
   function renderArchive() {
     var items = S.getArchive();
     var iconOf = function (t) {
-      return t === 'مشروع' ? '📁' : (t === 'عادة' ? '🔁' : (t === 'تدوينة' ? '📓' : (t === 'تجربة' ? '🧪' : (t === 'مصدر' ? '📚' : (t === 'مهمة مشروع' ? '✓' : '□')))));
+      var m = { 'مشروع': '📁', 'عادة': '🔁', 'تدوينة': '📓', 'تجربة': '🧪', 'مصدر': '📚',
+        'مهمة مشروع': '✓', 'مهمة': '☑', 'مهمة عطلة': '🗓', 'قيمة': '◇', 'هدف': '◎',
+        'رغبة': '✦', 'تحدٍ': '⚔', 'التقاط': '💡' };
+      return m[t] || '□';
     };
-    var rows = items.map(function (x) {
-      return '<div class="card archive-row">' +
-        '<div class="archive-main">' +
-          '<span class="item-ic">' + iconOf(x.type) + '</span>' +
-          '<div class="item-body"><h4 class="item-title">' + esc(x.title) + '</h4>' +
-          '<span class="item-sub">' + esc(S.fmtDateAr(String(x.date).slice(0, 10))) + '</span></div>' +
-          '<span class="chip chip-gray">' + esc(x.type) + '</span>' +
-          '<button class="btn btn-sm btn-ghost" onclick="NoorApp.restoreArchived(' + jsString(x.type) + ',' + jsString(x.id) + ')">استعادة</button>' +
-        '</div>' +
-      '</div>';
+    var groups = {}, order = [];
+    items.forEach(function (x) {
+      if (!groups[x.type]) { groups[x.type] = []; order.push(x.type); }
+      groups[x.type].push(x);
+    });
+    var preferred = ['مهمة', 'مهمة مشروع', 'تدوينة', 'هدف', 'قيمة', 'مشروع', 'عادة', 'تجربة', 'مصدر', 'رغبة', 'تحدٍ', 'التقاط', 'مهمة عطلة'];
+    order.sort(function (a, b) {
+      var ia = preferred.indexOf(a), ib = preferred.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    var filter = state.archiveFilter || '';
+    var chips = ['<button type="button" class="chip filter-chip' + (filter ? '' : ' active') + '" onclick="NoorApp.filterArchive(\'\')">الكل (' + items.length + ')</button>']
+      .concat(order.map(function (t) {
+        return '<button type="button" class="chip filter-chip' + (filter === t ? ' active' : '') + '" onclick="NoorApp.filterArchive(' + jsString(t) + ')">' + esc(t) + ' (' + groups[t].length + ')</button>';
+      })).join('');
+    var rowsOf = function (list) {
+      return list.map(function (x) {
+        return '<div class="card archive-row">' +
+          '<div class="archive-main">' +
+            '<span class="item-ic">' + iconOf(x.type) + '</span>' +
+            '<div class="item-body"><h4 class="item-title">' + esc(x.title) + '</h4>' +
+            '<span class="item-sub">' + esc(S.fmtDateAr(String(x.date).slice(0, 10))) + '</span></div>' +
+            '<span class="chip chip-gray">' + esc(x.type) + '</span>' +
+            '<button class="btn btn-sm btn-ghost" onclick="NoorApp.restoreArchived(' + jsString(x.type) + ',' + jsString(x.id) + ')">استعادة</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    };
+    var shownTypes = filter ? order.filter(function (t) { return t === filter; }) : order;
+    var body = shownTypes.map(function (t) {
+      return '<section class="archive-group">' +
+        '<div class="archive-group-head"><span class="item-ic">' + iconOf(t) + '</span>' +
+        '<h3 class="archive-group-title">' + esc(t) + '</h3>' +
+        '<span class="chip chip-gray">' + groups[t].length + '</span></div>' +
+        '<div class="archive-list">' + rowsOf(groups[t]) + '</div></section>';
     }).join('');
     $('#content').innerHTML = '<div class="page-head"><div><h2 class="page-title">الأرشيف</h2>' +
       '<p class="page-sub">العناصر المؤرشفة من النظام — يمكنك استعادتها دون إعادة إدخالها.</p></div>' +
       '<button class="btn btn-ghost" onclick="NoorApp.exportData()">تصدير البيانات</button></div>' +
-      (items.length ? '<div class="archive-list">' + rows + '</div>' :
+      (items.length ? '<div class="filter-bar archive-filter">' + chips + '</div>' + body :
         '<div class="card"><div class="empty"><div class="e-ic">🗄</div><p>الأرشيف فارغ — ستظهر هنا العناصر التي تؤرشفها.</p></div></div>');
   }
+  function filterArchive(type) { state.archiveFilter = type || ''; renderArchive(); }
     /* ================= الإعدادات ================= */
   function openSettings() {
     var s = S.getSettings();
+    var profileRow = '<div class="field profile-settings">' +
+      '<label>الصورة الشخصية</label>' +
+      '<div class="profile-row">' +
+        '<img id="profPreview" class="prof-preview" alt="صورتك الشخصية" hidden>' +
+        '<div class="profile-actions">' +
+          '<button type="button" class="btn btn-sm" onclick="NoorApp.pickProfilePhoto()">رفع صورة</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" onclick="NoorApp.removeProfilePhoto()">حذف الصورة</button>' +
+        '</div>' +
+      '</div>' +
+      '<p class="hint">تُحفظ الصورة على جهازك فقط ولا تُرفع إلى أي خادم.</p></div>';
     openModal('الإعدادات',
+      profileRow +
       '<div class="grid grid-2">' +
         '<div class="field"><label>بداية خطة رِباط</label><input class="input" type="date" id="s-plan-start" value="' + esc(s.plan_start || S.todayStr()) + '"></div>' +
         '<div class="field"><label>هدف اليوم (%)</label><input class="input" type="number" id="s-daily" value="' + esc(s.daily_threshold) + '"></div>' +
@@ -2753,6 +3008,7 @@
 
   /* ================= التهيئة ================= */
   function init() {
+    updateProfileUI();
     buildFab();
     syncSoundButton();
     updateClock();
@@ -2819,6 +3075,9 @@
     openJournal: openJournal, saveJournal: saveJournal, filterJournal: filterJournal,
     deleteJournal: deleteJournal, archiveJournal: archiveJournal, restoreArchived: restoreArchived, openCaptureList: openCaptureList, archiveCapture: archiveCapture, convertCapture: convertCapture,
     filterJournalSpace: filterJournalSpace, setJournalView: setJournalView,
+    filterArchive: filterArchive, removeJournalAttach: removeJournalAttach,
+    pickProfilePhoto: pickProfilePhoto, removeProfilePhoto: removeProfilePhoto,
+    updateProfileUI: updateProfileUI, getProfilePhoto: getProfilePhoto,
     openLibrary: openLibrary, saveLibrary: saveLibrary, deleteLibrary: deleteLibrary, searchLibrary: searchLibrary,
     openLibReader: openLibReader, toggleLibraryComplete: toggleLibraryComplete, libFilter: libFilter,
     openExperience: openExperience, saveExperience: saveExperience,

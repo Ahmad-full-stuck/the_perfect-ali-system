@@ -298,8 +298,11 @@
     return '<div class="noor-ai-settings">' +
       '<h3 class="noor-ai-set-title">الذكاء الاصطناعي والمساعدون الشخصيون</h3>' +
       '<div class="noor-ai-privacy">🔒 المفتاح يُدخله المستخدم هنا ويُرسل إلى الخادم فقط — لا يُخزَّن في المتصفح ولا في ملفات الموقع ولا في السجلات.</div>' +
+      '<div class="noor-ai-privacy" id="ai-font-status"></div>' +
 
       '<div class="noor-ai-set-sec"><h4>الاتصال والنموذج</h4>' +
+        '<div class="field"><label>عنوان خادمك (اختياري — لاستضافة بخادم خاص)</label>' +
+        '<input type="text" class="input" id="ai-server" dir="ltr" placeholder="اتركه فارغًا للمسار النسبي /api/ai" value="' + esc((c && c.serverUrl) || '') + '"></div>' +
         '<div class="field"><label>مفتاح الخدمة (OpenRouter) — يُرسل إلى الخادم</label>' +
         '<div class="meta-line"><input type="password" class="input" id="ai-key" placeholder="sk-or-…" autocomplete="off">' +
         '<button type="button" class="btn btn-sm" id="ai-key-send">إرسال إلى الخادم</button></div>' +
@@ -434,6 +437,7 @@
       }).filter(function (c) { return c.text.trim(); });
       AI.saveConfig({
         model: document.getElementById('ai-model').value,
+        serverUrl: (document.getElementById('ai-server') && document.getElementById('ai-server').value.trim()) || '',
         paidApproved: document.getElementById('ai-paid').checked,
         reviewer: {
           criteria: criteria,
@@ -443,6 +447,17 @@
       });
       toastLocal('حُفظت إعدادات المساعدين ✓');
     });
+  }
+
+  function fillFontStatus() {
+    var fs = document.getElementById('ai-font-status');
+    if (!fs) return;
+    var ok = false;
+    try { ok = !!(document.fonts && document.fonts.check && document.fonts.check('16px "Thmanyah Sans"')); } catch (e) {}
+    fs.textContent = ok
+      ? 'الخط: ثمانية (Thmanyah Sans) محمّل وطابق ✓'
+      : 'الخط: ثمانية — إن لم يظهر فتح الصفحة يعيد تحميله';
+    fs.classList.toggle('noor-ai-font-bad', !ok);
   }
 
   function openSettingsAgain() {
@@ -462,8 +477,12 @@
       var body = document.querySelector('#modalBody');
       if (!body) return;
       if (body.querySelector('.noor-ai-settings')) return;
-      body.insertAdjacentHTML('afterbegin', aiSettingsHTML()); /* أولاً — يُرى دون بحث */
+      var prof = body.querySelector('.profile-settings');
+      if (prof) prof.insertAdjacentHTML('afterend', aiSettingsHTML()); /* بعد الصورة الشخصية مباشرة */
+      else body.insertAdjacentHTML('afterbegin', aiSettingsHTML());
       bindAISettings();
+      fillFontStatus();
+      try { NoorApp.updateProfileUI(); } catch (e) {}
       injectedSettings = true;
     };
   }
