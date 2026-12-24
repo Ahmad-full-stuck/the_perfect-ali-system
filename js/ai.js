@@ -14,6 +14,19 @@
 (function (global) {
   'use strict';
 
+  /* خريطة المكوّنات العشرين (مخطط معماري) — مواقعها في هذا الملف وجواره:
+     1 واجهة المحادثة · 2 مُحوِّل النص إلى أحداث · 3 منسّق المخرجات ·
+     4 مُفسِّر النية · 5 مُنسّق المساعدين (الدليل) · 6 مُفوَّض المهام ·
+     7 مدير الأولويات · 8 مُنسّق الأدوار · 9 مُنسّق الذكريات (ذاكرة) ·
+     10 فهرس المعرفة · 11 قارئ البيانات · 12 مُنسّق الملفات (بيان) ·
+     13 مُنسّق الأتمتة · 14 مُنسّق المراجعة (مُمَحِص) · 15 مدير القوالب ·
+     16 مُنسّق السياق · 17 مُنسّق الملفات الشخصية · 18 مُنسّق الإحصاءات ·
+     19 مدير التكلفة · 20 واجهة الإعدادات.
+     التوزيع:1–8 و14 و18→ ai-ui.js (واجهة) · 5 و6 و7 و9–11 و13 و15–17 و19→
+     ai.js (نواة) · 12 و20→ ai-ui.js + إعدادات · المزود الخادمي→
+     functions/api/ai/[[path]].js · التخزين→ localStorage عبر الذاكرة
+     المركزية والسجلات. */
+
   var K = {
     config: 'noor.ai.config.v1',
     memory: 'noor.ai.memory.v1',
@@ -185,6 +198,20 @@
       tags: tags || [], t: Date.now() });
     saveMem(m);
     return { ok: true };
+  }
+
+  /* معرفة متخصّصة: استخراج موضوعي يُضاف ولا يحلّ محل الأصل */
+  function specialize(topic, text, source) {
+    if (!topic || !text) return { ok: false, reason: 'موضوع ونص إلزاميان' };
+    var m = mem();
+    if (!m.specialized[topic]) m.specialized[topic] = [];
+    m.specialized[topic].push({ text: text, source: source || 'user', t: Date.now() });
+    saveMem(m);
+    return { ok: true, count: m.specialized[topic].length };
+  }
+  function getSpecialized(topic) {
+    var m = mem();
+    return topic ? (m.specialized[topic] || []) : m.specialized;
   }
 
   function memoryContext(agentId) {
@@ -544,6 +571,7 @@
     route: route, chat: chat, delegate: delegate,
     getMessages: getMessages, pushMessage: pushMessage, summarize: summarize,
     shareToMemory: shareToMemory, memoryContext: memoryContext,
+    specialize: specialize, getSpecialized: getSpecialized,
     requestChange: requestChange, getProposals: getProposals, decideProposal: decideProposal,
     logActivity: logActivity, getActivity: getActivity,
     reviewConfig: reviewConfig, setReviewConfig: setReviewConfig, runReview: runReview,
