@@ -17,6 +17,7 @@ jobs:
             "/css/auth.css" \
             "/css/ai.css" \
             "/css/ribat-features.css" \
+            "/css/fonts-embed.css" \
             "/js/security.js" \
             "/js/lock.js" \
             "/js/store.js" \

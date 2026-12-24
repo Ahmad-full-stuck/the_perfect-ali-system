@@ -2,11 +2,13 @@
    css/ai.css — واجهة المساعدين (هوية نظام رِباط: ورق وحبر، زوايا حادة)
    ========================================================================== */
 
-/* ---------- زر المساعد: أسفل زر الإضافة على الجانب المقابل لقائمة الإضافة ---------- */
+/* ---------- زر المساعد: أسفل الشاشة في الزاوية المقابلة (قُطريًا) لزر الإضافة ---------- */
 #noorAiFab {
-    position: absolute;
-    top: calc(100% + 12px);
-    inset-inline-start: 0; /* القائمة تُحاذى إلى الحافة السفلية المقابلة — الزاوية بينهما >90° */
+    position: fixed;
+    top: auto;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    /* dir=rtl: بداية السطر = الحافة اليمنى → الزاوية السفلية اليمنى المقابلة لأعلى اليسار */
+    inset-inline-start: max(16px, env(safe-area-inset-right, 0px));
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
@@ -22,9 +24,7 @@
     cursor: pointer;
     z-index: 940; /* تحت قائمة الإضافة (950) ولا يحجبها */
     box-shadow: var(--shadow-md);
-    /* هوامش آمنة: لا يلامس حواف الشاشة ولا المناطق المحظورة */
-    margin-inline-start: max(0px, env(safe-area-inset-left, 0px));
-    margin-top: env(safe-area-inset-top, 0px);
+    /* هوامش آمنة: لا يلامس حواف الشاشة ولا المناطق المحظورة (مضمّنة في القيم أعلاه) */
 }
 #noorAiFab .ai-fab-ic {
     display: inline-flex;
@@ -47,7 +47,9 @@
 /* ---------- نافذة المحادثة ---------- */
 .noor-ai-chat {
     position: fixed;
-    top: calc(var(--space-16, 96px) + env(safe-area-inset-top, 0px));
+    /* تُفتح فوق زر المساعد أسفل الشاشة */
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    top: auto;
     inset-inline-start: max(16px, env(safe-area-inset-left, 0px));
     width: min(420px, calc(100vw - 32px));
     max-height: min(70vh, calc(100vh - 140px));
@@ -61,6 +63,7 @@
 .noor-ai-chat.hidden { display: none; }
 .noor-ai-chat.fullscreen {
     top: max(16px, env(safe-area-inset-top, 0px));
+    bottom: auto;
     inset-inline-start: max(16px, env(safe-area-inset-left, 0px));
     inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
     width: auto;
