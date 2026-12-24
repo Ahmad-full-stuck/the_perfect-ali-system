@@ -1,303 +1,72 @@
-/* =====================================================================
-   نُور — الإصلاحات المطلوبة فقط
-   --------------------------------------------------------------------
-   لا يُغيَّر أي لون أو حجم أو مسافة أصلية من style.css هنا.
-   هذا الملف محصور في ما طُلب تحديداً:
-     1) هوية الخط: ثمانية فقط.
-     2) المنطقة الآمنة: مربعات الإحصاء النصية في المكتبة التي كان
-        نصها ملتصقاً بحواف المربع — بحشوة كما في مربعات التدوين.
-     3) الترويسة: شكل التاريخ والوقت متناسقاً مع زر الإضافة السريعة.
-     4) واجهة الرؤية: تبويبات القيم/الأهداف/المشاريع، وبطاقة القيمة
-        وأهدافها أسفلها بمستطيلات قابلة للسحب (مطلوب).
-     5) جدول التوزيع الزمني للأهداف في تبويب الأهداف (مطلوب).
-===================================================================== */
+/* ==========================================================================
+   noor-fixes.css — هوية نظام نور  ·  إصلاحات محدّدة فقط
+   مبدأ العمل: هذا الملف لا يعيد كتابة style.css؛ هو علاجات وثيقية صغيرة.
+   ========================================================================== */
 
-/* ---------- 1. الهوية الخطية: ثمانية فقط ---------- */
+/* ---------- الهوية: نظام نور يرتدي خط «ثمانية» حصراً ---------- */
 :root {
-  --font: 'Thmanyah Sans', 'Segoe UI', Tahoma, Arial, sans-serif;
-  --font-title: 'Thmanyah Serif Display', 'Thmanyah Sans', Georgia, serif;
-}
-button, input, textarea, select, optgroup, datalist {
-  font: inherit;
-  letter-spacing: inherit;
+    --font: 'Thmanyah Sans', system-ui, -apple-system, sans-serif;
+    --font-title: 'Thmanyah Sans', 'Thmanyah Display', system-ui, sans-serif;
+    --font-num: 'Thmanyah Sans', system-ui, sans-serif;
 }
 
-/* ---------- 2. المنطقة الآمنة: مربعات المكتبة النصية ---------- */
-/* النص داخلها كان يلمس الحواف؛ الحشوة نفس حشوة مربعات التدوين (card-pad). */
+input, button, textarea, select {
+    font: inherit;
+}
+
+/* ---------- بطاقة مقياس اليومية: تخطيطها لا يُضغط بالجذب والفاصل ---------- */
 .card.lib-stat-card:not(.pcard):not(.space-card):not(.pdone-item):not(.task) {
-  padding: var(--card-pad);
+    padding: var(--card-pad);
 }
 
-/* ---------- 3. الترويسة: التاريخ والوقت كالزر ---------- */
+/* ---------- الترويسة (الشريط العلوي): ثابتة في مكانها ---------- */
+/* عند إخفاء القائمة الجانبية يتوسّع المحتوى، لكن الترويسة لا تتحرك إطلاقاً */
+.workspace-header {
+    transition: margin-right 0.3s ease;
+}
+body.hide-sidebar .workspace-header {
+    margin-right: var(--sbw);
+}
+
+/* الأزرار داخل الترويسة: بلا خلفية رمادية — تباين نظيف وأحجام خط متساوية */
+.header-right {
+    gap: var(--space-2);
+}
 .header-right .workspace-date,
 .header-right .clock {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--btn-h);
-  min-height: var(--btn-h);
-  padding: 0 var(--space-3);
-  border: var(--border-w) solid var(--border-light);
-  border-radius: 0;
-  background: var(--bg);
-  font-family: var(--font);
-  font-size: var(--fs-sm);
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: 0;
-  color: var(--ink-2);
-  white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--btn-h);
+    padding: 0 var(--space-2);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-family: var(--font);
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: 0;
+    white-space: nowrap;
 }
-.header-right .workspace-date { color: var(--ink); }
-.header-right .clock { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.header-right .workspace-date {
+    color: var(--ink);
+}
+.header-right .clock {
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+}
 
-/* ---------- 4. تبويبات الرؤية ---------- */
-.vision-tabs { align-items: center; }
-.vision-tabs button {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-height: 38px;
+/* ---------- مراجع مساحات المفكرة: تقرأ من السجلات الأصلية مباشرة ---------- */
+.journal-space-ref .list-row {
+    border-bottom: 1px solid var(--border-light);
+    padding: var(--space-2) 0;
 }
-.vision-tabs .tab-hint {
-  color: var(--ink-4);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-.vision-tabs button.active .tab-hint { color: var(--white-a75); }
+.journal-space-ref .list-row:last-child { border-bottom: 0; }
 
-/* ---------- 5. بطاقة القيمة وجدولها الزمني تحتها ---------- */
-.value-card { overflow: hidden; }
-.value-card > .card-head { flex-wrap: wrap; }
-.value-head-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.value-range { color: var(--ink-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; direction: ltr; }
-.value-notes { margin: 0 0 var(--space-3); color: var(--ink-3); font-size: var(--fs-sm); line-height: 1.75; }
-
-.value-timeline { min-width: 0; }
-.value-time-axis {
-  position: relative;
-  display: block;
-  height: 30px;
-  margin-bottom: var(--space-2);
-  border-bottom: var(--border-w) solid var(--border-light);
-  direction: ltr;
-  color: var(--ink-4);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-.value-time-axis > span { position: absolute; top: 0; white-space: nowrap; }
-.value-time-axis > span:first-child { left: 0; }
-.value-time-axis > span:last-child { right: 0; }
-.value-time-axis .value-time-tick { transform: translateX(-50%); }
-.value-time-canvas { min-width: 0; }
-.value-goal-row {
-  display: grid;
-  grid-template-columns: minmax(150px, 240px) minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-1) 0;
-  border-bottom: var(--border-w) solid var(--border-light);
-}
-.value-goal-row:last-child { border-bottom: 0; }
-.value-goal-row.drop-target { background: var(--accent-soft); }
-.value-goal-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-1);
-}
-.value-goal-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.value-goal-name strong {
-  font-family: var(--font-title);
-  font-size: var(--fs-sm);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-.value-goal-name small {
-  color: var(--ink-3);
-  font-size: 10px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  direction: ltr;
-  text-align: right;
-}
-.value-goal-actions { display: inline-flex; gap: var(--space-1); flex-shrink: 0; }
-.value-goal-track {
-  position: relative;
-  height: 34px;
-  min-width: 0;
-  overflow: hidden;
-  border: var(--border-w) solid var(--border-light);
-  background:
-    repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), var(--ink-a08) calc(10% - 1px), var(--ink-a08) 10%),
-    var(--surface-2);
-}
-.value-time-today {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: var(--accent-alt);
-  opacity: .9;
-  pointer-events: none;
-}
-.value-goal-bar {
-  position: absolute;
-  z-index: 1;
-  top: 3px;
-  bottom: 3px;
-  display: flex;
-  align-items: center;
-  min-width: 6px;
-  margin: 0;
-  padding: 0 var(--space-2);
-  overflow: hidden;
-  border: var(--border-w) solid var(--accent-hover);
-  border-radius: 0;
-  background: var(--accent-hover);
-  color: var(--white);
-  box-shadow: var(--shadow-sm);
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-.value-goal-bar-title {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.value-goal-resize {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 12px;
-  cursor: ew-resize;
-  background: linear-gradient(90deg, transparent, var(--ink-a08));
-}
-.value-goal-bar:hover { z-index: 3; box-shadow: var(--shadow-md); }
-.value-goal-bar:active, .value-goal-bar.is-moving { cursor: grabbing; }
-.value-goal-bar.is-moving { z-index: 4; box-shadow: var(--shadow-md); }
-.value-goal-bar:focus-visible { z-index: 4; outline: var(--border-w-strong) solid var(--accent-alt); outline-offset: 2px; }
-.value-timeline-empty {
-  padding: var(--space-4);
-  border: var(--border-w) dashed var(--border-light);
-  color: var(--ink-3);
-  font-size: var(--fs-sm);
-  text-align: center;
-}
-.value-timeline-help {
-  margin: var(--space-3) 0 0;
-  color: var(--ink-3);
-  font-size: var(--fs-xs);
-  line-height: 1.65;
-}
-.value-modal-goals-wrap { margin-top: var(--space-2); }
-.value-modal-goals {
-  border: var(--border-w) solid var(--border-light);
-  background: var(--surface-2);
-  padding: var(--space-2) var(--space-3);
-}
-.value-modal-goals-title { font-family: var(--font-title); font-weight: 700; color: var(--ink-2); padding: var(--space-1) 0 var(--space-2); }
-
-/* ---------- 6. جدول التوزيع الزمني للأهداف ---------- */
-.goal-timeline { min-width: 0; overflow: hidden; }
-.goal-timeline > .card-head { align-items: flex-start; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
-.goal-timeline-sub { display: block; max-width: 62ch; color: var(--ink-3); font-size: var(--fs-xs); line-height: 1.55; }
-.goal-timeline-actions { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
-.goal-timeline-actions .count { white-space: nowrap; }
-.goal-time-scroll {
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  padding-bottom: var(--space-2);
-  scrollbar-width: thin;
-}
-.goal-time-canvas { width: 100%; min-width: 720px; position: relative; }
-.goal-time-axis { position: relative; display: block; height: 30px; padding: 0; border: 0; }
-.goal-time-axis > span:first-child,
-.goal-time-axis > span:last-child { position: absolute; top: 0; white-space: nowrap; }
-.goal-time-axis > span:first-child { left: 0; }
-.goal-time-axis > span:last-child { right: 0; }
-.goal-time-axis .goal-time-tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-.goal-time-row { min-height: 48px; padding: var(--space-1) 0; border-bottom: var(--border-w) solid var(--border-light); }
-.goal-time-row:last-child { border-bottom: 0; }
-.goal-time-row.drop-target { background: var(--accent-soft); outline: 1px dashed var(--accent); outline-offset: -2px; }
-.goal-time-label {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  cursor: grab;
-  user-select: none;
-  padding: var(--space-1);
-}
-.goal-time-label:active { cursor: grabbing; }
-.goal-time-label.is-dragging { opacity: .45; }
-.goal-order-grip { display: inline-flex; align-items: center; justify-content: center; color: var(--ink-4); font-size: 20px; line-height: 1; }
-.goal-time-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.goal-time-name strong { color: var(--ink); font-size: var(--fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
-.goal-time-name small { color: var(--ink-3); font-size: 10px; line-height: 1.4; overflow-wrap: anywhere; direction: ltr; text-align: right; }
-.goal-order-actions { display: inline-flex; align-items: center; gap: 3px; }
-.goal-order-actions button {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 34px; height: 34px; min-width: 34px; padding: 0;
-  border: var(--border-w) solid var(--border-light); border-radius: 0;
-  background: var(--surface-2); color: var(--ink-3);
-  font-size: var(--fs-sm); line-height: 1; cursor: pointer;
-}
-.goal-order-actions button:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
-.goal-time-track {
-  height: 34px;
-  border: var(--border-w) solid var(--border-light);
-  border-radius: 0;
-  background:
-    repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), var(--ink-a08) calc(10% - 1px), var(--ink-a08) 10%),
-    var(--surface-2);
-  direction: ltr;
-  touch-action: auto;
-}
-.goal-time-track .goal-today-marker {
-  position: absolute; z-index: 2; top: 0; bottom: 0; width: 2px;
-  background: var(--accent-alt); opacity: .9; pointer-events: none;
-}
-.goal-time-bar {
-  position: absolute; z-index: 1; top: 3px; bottom: 3px;
-  display: flex; align-items: center; justify-content: flex-start;
-  min-width: 6px; height: auto; margin: 0; padding: 0 var(--space-2);
-  overflow: hidden;
-  border: var(--border-w) solid var(--accent-hover); border-radius: 0;
-  background: var(--accent-hover); color: var(--white);
-  box-shadow: var(--shadow-sm); cursor: grab; touch-action: none; user-select: none;
-}
-.goal-time-track .goal-time-bar span {
-  position: static; min-width: 0; top: auto; bottom: auto;
-  background: none; border: 0;
-  display: block; overflow: hidden;
-  color: inherit; font-size: var(--fs-xs); font-weight: 700;
-  text-overflow: ellipsis; white-space: nowrap;
-}
-.goal-time-bar:hover { z-index: 3; background: var(--accent-hover); box-shadow: var(--shadow-md); }
-.goal-time-bar:active, .goal-time-bar.is-moving { cursor: grabbing; }
-.goal-time-bar.is-moving { z-index: 4; box-shadow: var(--shadow-md); }
-.goal-time-bar:focus-visible { z-index: 4; outline: var(--border-w-strong) solid var(--accent-alt); outline-offset: 2px; }
-.goal-timeline-help { margin: var(--space-3) 0 0; color: var(--ink-3); font-size: var(--fs-xs); line-height: 1.65; }
-
-/* ---------- 7. استجابة الجداول الزمنية ---------- */
-@media (max-width: 640px) {
-  .value-goal-row { grid-template-columns: 1fr; gap: var(--space-2); }
-  .value-goal-label { flex-wrap: wrap; }
-  .goal-time-canvas { min-width: 640px; }
-  .goal-order-actions button { width: 40px; height: 40px; min-width: 40px; }
-  .goal-timeline-actions { justify-content: space-between; }
+/* ---------- الهاتف: تباعد أزرار الإضافة السريعة ---------- */
+@media (max-width: 600px) {
+    .fab-menu { grid-template-columns: 1fr; }
+    .header-right { gap: var(--space-2); }
 }
