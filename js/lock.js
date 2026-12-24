@@ -61,7 +61,7 @@
     loaded[path] = new Promise(function (resolve, reject) {
       var script = document.createElement('script'); script.src = path; script.async = false;
       script.onload = function () { resolve(true); };
-      script.onerror = function () { delete loaded[path]; reject(new Error('تعذر تحميل مكوّن نور: ' + path)); };
+      script.onerror = function () { delete loaded[path]; reject(new Error('تعذر تحميل مكوّن رِباط: ' + path)); };
       document.body.appendChild(script);
     });
     return loaded[path];
@@ -87,7 +87,7 @@
     sec.installEphemeralStorage({ preserveLegacy: true });
     if (lock) lock.classList.add('noor-lock--out');
     await loadScript('js/store.js?v=28');
-    if (!global.NoorStore) throw new Error('تعذر تحميل قاعدة بيانات نور.');
+    if (!global.NoorStore) throw new Error('تعذر تحميل قاعدة بيانات رِباط.');
     await loadScript('js/cloud-sync.js?v=3');
     var loadedSnapshot = await global.NoorStore.ready;
     if (!loadedSnapshot && !(global.NoorStore.hasData && global.NoorStore.hasData())) {

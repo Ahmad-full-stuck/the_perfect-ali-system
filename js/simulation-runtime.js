@@ -141,7 +141,7 @@
 
   function simulate(request) {
     var store = global.NoorStore;
-    if (!store) throw new Error('لم يتم تحميل محرك بيانات نور داخل مساحة المحاكاة.');
+    if (!store) throw new Error('لم يتم تحميل محرك بيانات رِباط داخل مساحة المحاكاة.');
     var startDate = String(request.startDate || '');
     var days = Number(request.days);
     if (!validDate(startDate)) throw new Error('تاريخ بداية المحاكاة غير صالح.');

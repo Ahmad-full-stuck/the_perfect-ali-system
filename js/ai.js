@@ -1,5 +1,5 @@
 /* ==========================================================================
-   js/ai.js — نظام المساعدين الشخصيين لنظام نور (نواة العمل)
+   js/ai.js — نظام المساعدين الشخصيين لنظام رِباط (نواة العمل)
    --------------------------------------------------------------------------
    مبادئ ثابتة (لا تُخترَق بتعديل أي موجّه):
    1) لا كتابة في قاعدة البيانات قبل موافقة صريحة (بوابة الموافقة).
@@ -58,37 +58,44 @@
   /* ---------------- المساعدون (11 مساعداً + الدليل) ---------------- */
   var STAGES = ['مُراغمة', 'مُجاهدة ومُكابدة', 'مُصابرة', 'مُقارعة']; /* الأسماء معتمدة — لا تُغيَّر */
 
-  function baseRules(name) {
-    return 'أنت «' + name + '» مساعد شخصي داخل نظام نور. تكلّم بالعربية الفصحى الواضحة. ' +
+  /* أدوات القراءة المتاحة تُضبط لكل مسار (قراءة فقط — الكتابة ببوابة الموافقة) */
+  var TOOLS = ['المهام واليوميات', 'الأهداف والمشاريع', 'المكتبة والتجارب', 'الإحصائيات والمراجعات'];
+  var DELEGATE_POLICIES = { manual: 'عند الطلب فقط', auto: 'يستعين بالمساعد المناسب تلقائياً', never: 'لا يستعين بمساعد آخر' };
+
+  function baseRules(name, tools, delegatePolicy) {
+    var t = (tools && tools.length ? tools : TOOLS).join('، ');
+    return 'أنت «' + name + '» مساعد شخصي داخل نظام رِباط. تكلّم بالعربية الفصحى الواضحة. ' +
+      'مصادر قراءتك المتاحة: ' + t + ' (قراءة فقط). ' +
+      'سياسة الاستعانة بمساعدين آخرين: ' + (delegatePolicy || DELEGATE_POLICIES.manual) + '. ' +
       'لا تخترع أحاديث أو آيات أو أقوالاً؛ إن نقلت فاذكر المصدر الموثّق، وإلا قل ' +
       '«لا أملك مصدراً موثقاً لهذا النص». لا تكتب في بيانات المستخدم إطلاقاً — ' +
       'أي تغيير يمرّ بطلب يعرض على المستخدم للموافقة. إن لم تملك معلومات كافية فقل ذلك بصراحة.';
   }
 
   var AGENTS = {
-    daleel: { id: 'daleel', name: 'الدليل', role: 'توجيه المستخدم إلى المساعد الأنسب', temp: 0.2,
+    daleel: { id: 'daleel', name: 'الدليل', role: 'موجّه داخلي يحدد المساعد الأنسب لكل طلب و يستعين بالمتخصص عند الحاجة (ليس ضرورياً ظاهراً للمستخدم)', temp: 0.2,
       keywords: [] },
-    amin: { id: 'amin', name: 'أمين', role: 'المساعد الشخصي اليومي: أول خطوة، تفاصيل واقعية، ينسّق مع بقية المساعدين',
+    amin: { id: 'amin', name: 'أمين', role: 'المساعد الأقرب للمستخدم: يفهم سياقه وتاريخه وذكرياته واحتياجاته، ويساعده في التفكير والأسئلة والحياة الشخصية واسترجاع المعلومات المسجلة سابقاً',
       keywords: ['أنا', 'شخصي', 'يومي', 'تفاصيل', 'نسّق', 'خطوة أولى', 'مشاعري', 'حياتي'] },
-    sadeed: { id: 'sadeed', name: 'سديد', role: 'المساعد العام: صياغة دقيقة، تبسيط، ترتيب الأفكار، خطة أولية، شرح',
+    sadeed: { id: 'sadeed', name: 'سديد', role: 'المعرفة العامة والبحث والتفسير والتحليل والمقارنة والإجابة عن الأسئلة المختلفة، بسداد واستقامة في الرأي',
       keywords: ['اشرح', 'بسط', 'رتّب', 'خطة أولية', 'صياغة', 'عام', 'وضّح'] },
-    mubin: { id: 'mubin', name: 'مُبين', role: 'المساعد المتخصص بالكتابة والتحرير: صياغة نصوص، تنظيم أقسام، تحرير لغوي',
+    mubin: { id: 'mubin', name: 'مُبين', role: 'الكتابة والتدوين واليوميات والمشاعر والقرارات وصياغة الأفكار — يساعد على التعبير بوضوح وتنظيم ما يُكتب دون تحريف المقصود',
       keywords: ['اكتب', 'حرّر', 'تحرير', 'صياغة', 'نص', 'مقال', 'رسالة', 'تدوينة', 'عنوان'] },
-    azm: { id: 'azm', name: 'عَزم', role: 'بنية الأهداف والخطة: تفكيك خطوات، تسلسل، توزيع زمني، مراحل (مُراغمة، مُجاهدة ومُكابدة، مُصابرة، مُقارعة)',
+    azm: { id: 'azm', name: 'عَزم', role: 'تحويل الخطط الطويلة والأفكار إلى بنية منظمة تشمل القيم والأهداف والمشاريع والمهام والمهام الفرعية والعلاقات والمدد؛ يكشف الغموض والتكرار والتعارض ويعرض الهيكل المقترح للمراجعة قبل إدخاله إلى النظام',
       keywords: ['خطة', 'هدف', 'خطوات', 'مراحل', 'تنظيم', 'جدول', 'وزّع', 'أعدّ الخطة'] },
-    baseer: { id: 'baseer', name: 'بصير', role: 'التحليل: يقرأ أرقامك ومؤشراتك ويستخرج الأنماط والعلاقات والمقارنات',
+    baseer: { id: 'baseer', name: 'بصير', role: 'تحليل الإنجاز والعقبات والمشاعر والقرارات والأهداف والفجوة بين التخطيط والتنفيذ؛ يستند إلى السجلات والأدلة، ويميّز بوضوح بين الحقائق والاستنتاجات والاحتمالات',
       keywords: ['حلّل', 'تحليل', 'أرقام', 'مؤشرات', 'إحصاء', 'مقارنة', 'أنماط', 'اتجاه'] },
-    nasih: { id: 'nasih', name: 'ناصح', role: 'النصيحة اليومية والإحصاءات: توصية عملية واحدة مبنية على وضعك، وعرض مؤشرك اليوم',
+    nasih: { id: 'nasih', name: 'ناصح', role: 'التحليل اليومي والإحصائي: يعرض حالة نوعية (إنجاز وتقصير وعادات وعقبات) ونصيحة عملية بمأثور موثق؛ الأرقام تُحسب برمجياً وتحليل اليوميات والمشاعر والقرارات بالمراجعة الذكية، ويظهر في لوحة المعلومات والإحصائيات',
       keywords: ['نصيحة', 'نصيحت', 'أرشدني', 'ماذا أفعل', 'استشارتي', 'نصّحني', 'إحصاءاتي'] },
-    rasekh: { id: 'rasekh', name: 'راسخ', role: 'المعرفة والمصادر: إضافة مرجع، استخراج مقتطف بسند، تنظيم معلومات، توثيق',
+    rasekh: { id: 'rasekh', name: 'راسخ', role: 'الكتب والفيديوهات والدورات والمصادر التعليمية: التلخيص واستخراج الفوائد وتنظيم المعرفة وربطها بالأهداف والمشاريع والتجارب السابقة',
       keywords: ['مصدر', 'مرجع', 'اقتباس', 'أثر', 'سلف', 'حديث', 'آية', 'كتاب', 'وثّق'] },
-    bayan: { id: 'bayan', name: 'بيان', role: 'الملفات والوسائط: تصنيف الصور والملفات والصوت، وصفها، ربطها بالسجلات',
+    bayan: { id: 'bayan', name: 'بيان', role: 'قراءة الملفات والمستندات والجداول والصور ولقطات الشاشة والمحتوى المرئي والصوتي، واستخراج المعلومات منها وتنظيمها وعرض نتائجها',
       keywords: ['ملف', 'صورة', 'مرفق', 'وسائط', 'صوت', 'فيديو', 'تصنيف ملف'] },
-    mupayyan: { id: 'mupayyan', name: 'مُتقن', role: 'المساعد البرمجي: أكواد صغيرة، إصلاح أخطاء، شرح برمجي، تحسين واجهات',
+    mupayyan: { id: 'mupayyan', name: 'مُتقن', role: 'صيانة النظام وتطويره: مراجعة الكود والواجهات والوظائف، واكتشاف الأخطاء والتعارضات ومشاكل الأداء وتجربة الاستخدام، واقتراح الإصلاحات — لا يغيّر ملفات النظام أو ينشر تعديلات دون موافقة صريحة',
       keywords: ['كود', 'برمج', 'دالة', 'جافاسكربت', 'css', 'خطأ برمجي', 'أصلح الكود', 'واجهة'] },
-    hafiz: { id: 'hafiz', name: 'حافظ', role: 'الذاكرة: استرجاع ما قيل سابقاً، تنظيم الحقائق طويلة المدى، تلخيص دون حذف الأصول',
+    hafiz: { id: 'hafiz', name: 'حافظ', role: 'تنظيم المحادثات والمعلومات والملخصات زمنياً وموضوعياً وتخصصياً، واكتشاف التكرار وربط الملخصات بمصادرها الأصلية وتسهيل استرجاع القديم — لا يحذف السجلات الأصلية أبداً',
       keywords: ['تذكّر', 'ذاكرة', 'احفظ', 'سابقاً', 'ما قلت', 'استرجع', 'تلخيص'] },
-    mummahhis: { id: 'mummahhis', name: 'مُمَحِص', role: 'مراجعة المخرجات جوهرياً بمعايير قابلة للتعديل (ليس تدقيق إملاء)',
+    mummahhis: { id: 'mummahhis', name: 'مُمَحِص', role: 'مراجعة إجابات المساعدين الآخرين قبل عرضها أو عند طلب المستخدم: فهم الطلب، اكتمال الإجابة، دقة المعلومات، التناقضات، الادعاءات غير المدعومة، المصادر، اللغة والنبرة، والالتزام باختصاص المساعد — يعرض معايير الفحص والنتيجة والملاحظات والتعديلات المهمة فقط',
       keywords: ['راجع', 'دقّق', 'تحقّق', 'صحّح', 'مراجعة'] }
   };
 
@@ -100,14 +107,15 @@
     agents: {},               /* تعديل الموجّهات: {id:{prompt, temp, model?}} */
     reviewer: {
       criteria: [
-        { id: 'c1', text: 'لا اختراع في النصوص الشرعية أو التاريخية', on: true },
-        { id: 'c2', text: 'ذِكر المصدر عند النقل', on: true },
-        { id: 'c3', text: 'إيجاز بلا إسهاب', on: true },
-        { id: 'c4', text: 'صدق بلا مبالغة', on: true },
-        { id: 'c5', text: 'عدم الانحراف عن طلب المستخدم', on: true },
-        { id: 'c6', text: 'سلامة اللغة والترقيم', on: true },
-        { id: 'c7', text: 'عدم ذكر معلومات شخصية غير موثقة', on: true },
-        { id: 'c8', text: 'اتباع تعليمات المساعد المخصص', on: true }
+        { id: 'c1', text: 'فهم الطلب', on: true, w: 3 },
+        { id: 'c2', text: 'اكتمال الإجابة', on: true, w: 3 },
+        { id: 'c3', text: 'دقة المعلومات', on: true, w: 3 },
+        { id: 'c4', text: 'خلو النص من التناقضات', on: true, w: 2 },
+        { id: 'c5', text: 'الادعاءات غير المدعومة', on: true, w: 3 },
+        { id: 'c6', text: 'ذكر المصادر عند النقل', on: true, w: 2 },
+        { id: 'c7', text: 'سلامة اللغة والنبرة', on: true, w: 1 },
+        { id: 'c8', text: 'الالتزام باختصاص المساعد', on: true, w: 2 },
+        { id: 'c9', text: 'عدم اختراع نصوص شرعية أو تاريخية', on: true, w: 3 }
       ],
       scope: 'all',           /* all | agent | task | manual */
       maxRounds: 2
@@ -308,7 +316,7 @@
   function route(text) {
     var explicit = null;
     Object.keys(AGENTS).forEach(function (id) {
-      var n = AGENTS[id].name;
+      var n = getAgent(id).name;
       if (explicit) return;
       if (text.indexOf('تحدث مع ' + n) >= 0 || text.indexOf('مع ' + n + ':') >= 0 ||
           text.indexOf('[' + n + ']') >= 0) explicit = id;
@@ -379,9 +387,9 @@
 
   /* ---------------- محادثة المساعد (مع تفويض محدود) ---------------- */
   function buildMessages(agentId, userText, depth) {
-    var a = AGENTS[agentId] || AGENTS.daleel;
-    var custom = (cfg().agents[agentId] || {}).prompt;
-    var system = (custom || baseRules(a.name)) + '\n\nدورك: ' + a.role + '.';
+    var a = getAgent(agentId);
+    var system = (a.prompt || baseRules(a.name, a.tools, DELEGATE_POLICIES[a.delegate])) +
+      '\n\nدورك: ' + a.desc + '.';
     var ctx = memoryContext(agentId);
     if (ctx) system += '\n\nسياق من ذاكرتك:\n' + ctx;
     if (depth > 0) system += '\nأنت الآن تُفوَّض من مساعد آخر (عمق ' + depth + ').';
@@ -526,8 +534,11 @@
         return off;
       }
       var rc = cfg().reviewer;
-      var prompt = 'أنت «ناصح» في نظام نور. أعطني نصيحة اليوم في سطرين كحد أقصى، عملية وواضحة، ' +
-        'مع مراعاة مراحل الطريق الأربع: ' + STAGES.join('، ') + '. لا تذكر معلومات غير موثقة.';
+      var verified = getNarrations().filter(function (n) { return n.verified; });
+      var picked = verified.length ? verified[new Date().getDate() % verified.length] : null;
+      var prompt = 'أنت «ناصح» في نظام رِباط. أعطني نصيحة اليوم في سطرين كحد أقصى، عملية وواضحة، ' +
+        'مع مراعاة مراحل الطريق الأربع: ' + STAGES.join('، ') + '. لا تذكر معلومات غير موثقة.' +
+        (picked ? ' استعمل هذا المأثور الموثق مصدره: «' + picked.text + '» (' + picked.source + ').' : '');
       return callLLM([{ role: 'system', content: baseRules('ناصح') }, { role: 'user', content: prompt }],
         { agentId: 'nasih' }).then(function (res) {
         if (!res.ok) {
@@ -549,9 +560,34 @@
     var a = AGENTS[id] || AGENTS.daleel;
     var custom = cfg().agents[id] || {};
     return Object.assign({}, a, {
+      name: custom.name || a.name,
+      desc: custom.desc || a.role,
       prompt: custom.prompt || null,
-      temp: custom.temp != null ? custom.temp : a.temp
+      temp: custom.temp != null ? custom.temp : a.temp,
+      model: custom.model || 'auto',
+      tools: custom.tools || TOOLS.slice(),
+      delegate: custom.delegate || 'manual'
     });
+  }
+  /* تخصيص كامل: الاسم والوصف والأدوات والنموذج وسياسة التفويض —
+     التعديل لا يتجاوز ضوابط الأمان والموافقة أبداً */
+  function setAgentProfile(id, patch) {
+    if (!AGENTS[id]) return { ok: false, reason: 'مساعد غير معروف' };
+    var c = cfg();
+    if (!c.agents[id]) c.agents[id] = {};
+    var a = c.agents[id];
+    if (patch.name != null) a.name = String(patch.name).trim().slice(0, 40) || AGENTS[id].name;
+    if (patch.desc != null) a.desc = String(patch.desc).trim().slice(0, 300);
+    if (patch.prompt != null) a.prompt = patch.prompt;
+    if (patch.tools != null) a.tools = Array.isArray(patch.tools) ? patch.tools : TOOLS.slice();
+    if (patch.delegate != null && DELEGATE_POLICIES[patch.delegate]) a.delegate = patch.delegate;
+    if (patch.model != null) {
+      var free = MODEL_REGISTRY.some(function (m) { return m.id === patch.model; });
+      a.model = free ? patch.model : 'auto'; /* نموذج غير مسجل = تلقائي، لا مفاجآت */
+    }
+    lsSet(K.config, c);
+    logActivity({ agent: id, action: 'تعديل تخصيص المساعد', status: 'config' });
+    return { ok: true };
   }
   function setAgentPrompt(id, prompt, temp) {
     if (!AGENTS[id]) return { ok: false };
@@ -567,7 +603,8 @@
   global.NoorAI = {
     STAGES: STAGES, NARR_CATS: NARR_CATS, MODEL_REGISTRY: MODEL_REGISTRY, AGENTS: AGENTS,
     config: cfg, saveConfig: saveCfg,
-    getAgent: getAgent, setAgentPrompt: setAgentPrompt,
+    getAgent: getAgent, setAgentPrompt: setAgentPrompt, setAgentProfile: setAgentProfile,
+    TOOLS: TOOLS, DELEGATE_POLICIES: DELEGATE_POLICIES,
     route: route, chat: chat, delegate: delegate,
     getMessages: getMessages, pushMessage: pushMessage, summarize: summarize,
     shareToMemory: shareToMemory, memoryContext: memoryContext,

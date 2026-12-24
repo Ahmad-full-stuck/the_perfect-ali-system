@@ -1,4 +1,4 @@
-/* نور المتكامل — طبقة الواجهة */
+/* رِباط المتكامل — طبقة الواجهة */
 (function (global) {
   'use strict';
 
@@ -526,7 +526,7 @@
   }
   function goalTimeline(goals) {
     if (!goals.length) {
-      return '<div class="card goal-timeline"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span></div><div class="card-body"><div class="empty-box"><strong>ابدأ بتوزيع أهدافك</strong><p>يمكنك تحديد مدة يوزعها نور تلقائياً، أو اختيار فترة زمنية بنفسك.</p></div></div></div>';
+      return '<div class="card goal-timeline"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span></div><div class="card-body"><div class="empty-box"><strong>ابدأ بتوزيع أهدافك</strong><p>يمكنك تحديد مدة يوزعها رِباط تلقائياً، أو اختيار فترة زمنية بنفسك.</p></div></div></div>';
     }
     var ordered = goals.slice().sort(function (a, b) {
       return Number(a.sort || 0) - Number(b.sort || 0) || String(a.start_date).localeCompare(String(b.start_date));
@@ -682,7 +682,7 @@
     var autoButton = timeline.querySelector('[data-auto-schedule-goals]');
     if (autoButton) autoButton.addEventListener('click', function () {
       confirmBox('إعادة توزيع الأهداف التلقائية',
-        'سيعيد نور ترتيب الأهداف المحددة بالمدة بدءاً من بداية الخطة، وفق ترتيبها الحالي. لن تتغير الأهداف ذات المدى اليدوي.',
+        'سيعيد رِباط ترتيب الأهداف المحددة بالمدة بدءاً من بداية الخطة، وفق ترتيبها الحالي. لن تتغير الأهداف ذات المدى اليدوي.',
         function () {
           tryFn(function () { S.autoScheduleGoals(); renderVision(); toast('تمت إعادة التوزيع'); });
         });
@@ -811,8 +811,8 @@
     durationFields.hidden = !automatic;
     rangeFields.hidden = automatic;
     if (hint) hint.textContent = automatic
-      ? 'يبدأ الهدف بعد الأهداف التلقائية السابقة، وفق ترتيبها، ومن بداية خطة نور.'
-      : 'حدد تاريخ البداية والنهاية بنفسك. سيحافظ نور على هذه الفترة كما اخترتها.';
+      ? 'يبدأ الهدف بعد الأهداف التلقائية السابقة، وفق ترتيبها، ومن بداية خطة رِباط.'
+      : 'حدد تاريخ البداية والنهاية بنفسك. سيحافظ رِباط على هذه الفترة كما اخترتها.';
     var preview = $('#g-auto-start-preview');
     if (preview) preview.textContent = goalAutoStartPreview(excludeId);
   }
@@ -830,7 +830,7 @@
       '<div class="field"><label for="g-why">لماذا تريد تحقيقه؟</label><textarea class="input" id="g-why" rows="2">' + esc(g ? g.why : '') + '</textarea></div>' +
       '<div class="field"><label for="g-measure">معايير قياس الإنجاز أو الاختبار النهائي</label><textarea class="input" id="g-measure" rows="3" placeholder="اكتب كل معيار في سطر مستقل، أو صف الاختبار الذي ستقيس به تقدمك عند نهاية المدة.">' + esc(g ? g.measure : '') + '</textarea><p class="muted">تُستخدم هذه المعايير لتقدير مقدار ما حققته من الهدف، وليس لمجرد تحديد إن كان مكتملاً أم لا.</p></div>' +
       '<div class="field"><label for="g-schedule-mode">طريقة توزيع الهدف</label><select class="input" id="g-schedule-mode">' +
-        '<option value="duration"' + (scheduleMode === 'duration' ? ' selected' : '') + '>تحديد مدة — يوزعها نور تلقائياً</option>' +
+        '<option value="duration"' + (scheduleMode === 'duration' ? ' selected' : '') + '>تحديد مدة — يوزعها رِباط تلقائياً</option>' +
         '<option value="range"' + (scheduleMode === 'range' ? ' selected' : '') + '>تحديد المدى الزمني بنفسي</option>' +
       '</select><p class="muted" id="g-schedule-hint"></p></div>' +
       '<div id="g-duration-fields"><div class="field"><label for="g-duration">مدة الهدف بالأيام</label><input class="input" type="number" min="1" max="36525" step="1" id="g-duration" value="' + esc(duration) + '"></div>' +
@@ -1692,7 +1692,7 @@
     var safeMediaUrl = safeHttpUrl(mediaUrl);
     if (!safeMediaUrl) return toast('رابط عرض المصدر غير صالح', 'bad');
     openModal(title, '<div class="timer-resource-frame-wrap"><iframe class="timer-resource-frame" src="' + safeMediaUrl + '" title="' + esc(title) + '" loading="lazy" sandbox="allow-scripts" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>' +
-      '<p class="muted">إذا منع الموقع العرض داخل نور، استخدم الرابط الأصلي.</p><a class="btn btn-sm btn-ghost" href="' + safeOriginalUrl + '" target="_blank" rel="noopener noreferrer">فتح المصدر خارج نور</a>');
+      '<p class="muted">إذا منع الموقع العرض داخل رِباط، استخدم الرابط الأصلي.</p><a class="btn btn-sm btn-ghost" href="' + safeOriginalUrl + '" target="_blank" rel="noopener noreferrer">فتح المصدر خارج رِباط</a>');
   }
   function timerPrimary() {
     var t = state.timer;
@@ -2179,7 +2179,7 @@
       'ما المشكلات والعقبات التي واجهتك؟',
       'ما أوجه القصور في خطتك أو طريقة تنفيذك؟',
       'ما الذي يحتاج إلى إعادة تنظيم أو تعديل؟',
-      'كيف يمكن تحسين نظام نور وطريقة استخدامك له؟',
+      'كيف يمكن تحسين نظام رِباط وطريقة استخدامك له؟',
       'ما القرارات والتغييرات التي ستطبقها في الفترة القادمة؟',
       'ملاحظات حرة أو أمور تريد العودة إليها لاحقاً.'
     ];
@@ -2616,7 +2616,7 @@
     var s = S.getSettings();
     openModal('الإعدادات',
       '<div class="grid grid-2">' +
-        '<div class="field"><label>بداية خطة نور</label><input class="input" type="date" id="s-plan-start" value="' + esc(s.plan_start || S.todayStr()) + '"></div>' +
+        '<div class="field"><label>بداية خطة رِباط</label><input class="input" type="date" id="s-plan-start" value="' + esc(s.plan_start || S.todayStr()) + '"></div>' +
         '<div class="field"><label>هدف اليوم (%)</label><input class="input" type="number" id="s-daily" value="' + esc(s.daily_threshold) + '"></div>' +
         '<div class="field"><label>هدف المكافأة (%)</label><input class="input" type="number" id="s-reward" value="' + esc(s.reward_threshold) + '"></div>' +
         '<div class="field"><label>هدف الوقت يوميًا (د)</label><input class="input" type="number" id="s-dmin" value="' + esc(s.daily_target_min) + '"></div>' +
@@ -2664,7 +2664,7 @@
     var blob = new Blob([S.exportData()], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'noor-backup-' + S.todayStr() + '.json';
+    a.download = 'ribat-backup-' + S.todayStr() + '.json';
     a.click();
     URL.revokeObjectURL(a.href);
   }

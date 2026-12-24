@@ -56,9 +56,11 @@
   function agentOptions() {
     var ids = ['auto'].concat(Object.keys(AI.AGENTS));
     return ids.map(function (id) {
-      var a = id === 'auto' ? { name: 'الدليل (توجيه تلقائي)', role: 'يختار المساعد الأنسب لطلبك' } : AI.AGENTS[id];
+      var a = id === 'auto'
+        ? { name: 'التوجيه التلقائي (الدليل)', desc: 'يختار المساعد الأنسب لطلبك' }
+        : AI.getAgent(id);
       return '<option value="' + id + '"' + (chatState.agent === id ? ' selected' : '') + '>' +
-        esc(a.name) + ' — ' + esc(a.role.split(':')[0]) + '</option>';
+        esc(a.name) + ' — ' + esc((a.desc || a.role || '').split(':')[0]) + '</option>';
     }).join('');
   }
 
@@ -70,7 +72,7 @@
     var proposals = AI.getProposals('pending');
     var body = msgs.length ? msgs.map(function (m) {
       return '<div class="noor-ai-msg ' + (m.role === 'user' ? 'from-user' : 'from-agent') + '">' +
-        '<div class="noor-ai-msg-meta">' + (m.role === 'user' ? 'أنت' : esc((AI.AGENTS[chatState.agent] || { name: 'المساعد' }).name)) +
+        '<div class="noor-ai-msg-meta">' + (m.role === 'user' ? 'أنت' : esc(chatState.agent === 'auto' ? 'المساعد' : AI.getAgent(chatState.agent).name)) +
         (m.model ? ' · ' + esc(m.model) : '') + '</div>' +
         '<div class="noor-ai-msg-text">' + esc(m.content) + '</div></div>';
     }).join('') :
@@ -261,16 +263,35 @@
     }).join('');
     var agents = Object.keys(AI.AGENTS).map(function (id) {
       var a = AI.getAgent(id);
-      return '<details class="noor-ai-agent-ed"><summary><b>' + esc(a.name) + '</b> — ' + esc(a.role) + '</summary>' +
-        '<div class="field"><label>موجّه المساعد</label>' +
+      var modelOpts = '<option value="auto"' + (a.model === 'auto' ? ' selected' : '') + '>النموذج الافتراضي (تلقائي)</option>' +
+        AI.MODEL_REGISTRY.map(function (m) {
+          return '<option value="' + esc(m.id) + '"' + (a.model === m.id ? ' selected' : '') + '>' +
+            esc(m.label) + (m.free ? '' : ' — مدفوع') + '</option>';
+        }).join('');
+      var toolsHtml = AI.TOOLS.map(function (t, i) {
+        var on = a.tools.indexOf(t) >= 0;
+        return '<label class="noor-ai-tool"><input type="checkbox" data-tool="' + i + '"' + (on ? ' checked' : '') + '> ' + esc(t) + '</label>';
+      }).join('');
+      var delOpts = Object.keys(AI.DELEGATE_POLICIES).map(function (k) {
+        return '<option value="' + k + '"' + (a.delegate === k ? ' selected' : '') + '>' + esc(AI.DELEGATE_POLICIES[k]) + '</option>';
+      }).join('');
+      return '<details class="noor-ai-agent-ed"><summary><b>' + esc(a.name) + '</b> — ' + esc(a.desc) + '</summary>' +
+        '<div class="grid grid-2">' +
+        '<div class="field"><label>اسم المساعد</label><input class="input" id="ai-name-' + id + '" value="' + esc(a.name) + '"></div>' +
+        '<div class="field"><label>النموذج</label><select class="input" id="ai-model-' + id + '">' + modelOpts + '</select></div></div>' +
+        '<div class="field"><label>الوصف والدور</label><textarea class="input" id="ai-desc-' + id + '" rows="2">' + esc(a.desc) + '</textarea></div>' +
+        '<div class="field"><label>الموجّه والتعليمات</label>' +
         '<textarea class="input" id="ai-prompt-' + id + '" rows="4" placeholder="اترك فارغاً لاستخدام الموجّه الافتراضي">' +
         esc(a.prompt || '') + '</textarea></div>' +
-        '<button type="button" class="btn btn-sm" data-save-agent="' + id + '">حفظ الموجّه</button></details>';
+        '<div class="field"><label>أدوات القراءة المتاحة</label><div class="noor-ai-tools">' + toolsHtml + '</div></div>' +
+        '<div class="field"><label>متى يستعين بمساعد آخر</label><select class="input" id="ai-del-' + id + '">' + delOpts + '</select></div>' +
+        '<button type="button" class="btn btn-sm" data-save-agent="' + id + '">حفظ تخصيص المساعد</button></details>';
     }).join('');
     var rc = AI.reviewConfig();
     var crit = rc.criteria.map(function (cr) {
-      return '<label class="noor-ai-crit"><input type="checkbox" data-crit="' + esc(cr.id) + '"' + (cr.on ? ' checked' : '') + '>' +
-        '<input type="text" class="input" data-crit-text="' + esc(cr.id) + '" value="' + esc(cr.text) + '"></label>';
+      return '<div class="noor-ai-crit"><input type="checkbox" data-crit="' + esc(cr.id) + '"' + (cr.on ? ' checked' : '') + '>' +
+        '<input type="text" class="input" data-crit-text="' + esc(cr.id) + '" value="' + esc(cr.text) + '">' +
+        '<label class="noor-ai-crit-w" title="وزن المعيار (1–5)">وزن <input type="number" min="1" max="5" data-crit-w="' + esc(cr.id) + '" value="' + (cr.w || 1) + '"></label></div>';
     }).join('');
     var narrs = AI.getNarrations();
 
@@ -289,7 +310,8 @@
         '<div class="meta-line"><button type="button" class="btn btn-sm btn-ghost" id="ai-test">اختبار الاتصال</button>' +
         '<span class="muted" id="ai-status">…</span></div></div>' +
 
-      '<div class="noor-ai-set-sec"><h4>المساعدون (11 + الدليل)</h4>' + agents + '</div>' +
+      '<div class="noor-ai-set-sec"><h4>المساعدون (11 + الدليل)</h4>' +
+        '<div class="noor-ai-stages">المراحل الأربع: ' + AI.STAGES.map(esc).join(' · ') + '</div>' + agents + '</div>' +
 
       '<div class="noor-ai-set-sec"><h4>مُمَحِص — معايير المراجعة</h4>' +
         '<div id="ai-crit-list">' + crit + '</div>' +
@@ -359,9 +381,20 @@
     $$('[data-save-agent]', body).forEach(function (b) {
       b.addEventListener('click', function () {
         var id = b.dataset.saveAgent;
-        var ta = document.getElementById('ai-prompt-' + id);
-        AI.setAgentPrompt(id, ta.value.trim() || null);
-        toastLocal('حُفظ موجّه ' + AI.AGENTS[id].name + ' — تعديل الموجّه لا يتجاوز بوابة الموافقة.');
+        /* أدوات هذا المساعد فقط من داخل بياناته */
+        var box = b.closest('.noor-ai-agent-ed');
+        var myTools = $$('[data-tool]', box).filter(function (cb) { return cb.checked; })
+          .map(function (cb) { return AI.TOOLS[Number(cb.dataset.tool)]; });
+        AI.setAgentProfile(id, {
+          name: document.getElementById('ai-name-' + id).value,
+          desc: document.getElementById('ai-desc-' + id).value,
+          prompt: document.getElementById('ai-prompt-' + id).value.trim() || null,
+          model: document.getElementById('ai-model-' + id).value,
+          tools: myTools.length ? myTools : AI.TOOLS.slice(),
+          delegate: document.getElementById('ai-del-' + id).value
+        });
+        toastLocal('حُُفظ تخصيص المساعد — تعديلاته لا يتجاوز ضوابط الموافقة وصلاحيات الكتابة.');
+        openSettingsAgain();
       });
     });
     var critAdd = document.getElementById('ai-crit-add');
@@ -395,7 +428,9 @@
       var criteria = $$('[data-crit]', body).map(function (cb) {
         var id = cb.dataset.crit;
         var textEl = body.querySelector('[data-crit-text="' + id + '"]');
-        return { id: id, text: textEl ? textEl.value : '', on: cb.checked };
+        var wEl = body.querySelector('[data-crit-w="' + id + '"]');
+        var w = Math.max(1, Math.min(5, Number(wEl && wEl.value) || 1));
+        return { id: id, text: textEl ? textEl.value : '', on: cb.checked, w: w };
       }).filter(function (c) { return c.text.trim(); });
       AI.saveConfig({
         model: document.getElementById('ai-model').value,
