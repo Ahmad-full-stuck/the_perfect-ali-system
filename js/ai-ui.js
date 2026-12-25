@@ -194,15 +194,6 @@
       return;
     }
     if (!text && !attached.length) return;
-    if (!global.NOOR_CLOUD_MODE) {
-      var localBody = document.getElementById('noorAiBody');
-      if (localBody) {
-        localBody.insertAdjacentHTML('beforeend',
-          '<div class="noor-ai-notice offline">المساعد السحابي يحتاج إلى جلسة موثوقة. يعمل رِباط حالياً في الوضع المحلي دون تسجيل دخول، لذلك لم تُرسل رسالتك إلى الخادم.</div>');
-        localBody.scrollTop = localBody.scrollHeight;
-      }
-      return;
-    }
     if (attached.length) {
       var remaining = 20000;
       var fileText = attached.map(function (a) {
@@ -460,7 +451,7 @@
 
     return '<div class="noor-ai-settings">' +
       '<h3 class="noor-ai-set-title">الذكاء الاصطناعي والمساعدون الشخصيون</h3>' +
-      '<div class="noor-ai-privacy">🔒 المفتاح يُدخله المستخدم هنا ويُرسل إلى الخادم فقط — لا يُخزَّن في المتصفح ولا في ملفات الموقع ولا في السجلات.</div>' +
+      '<div class="noor-ai-privacy">يعمل النموذج المدمج في Cloudflare دون تسجيل دخول أو مفتاح خارجي. مفتاح OpenRouter خيار إضافي فقط، ويُحفظ على الخادم ولا يُخزَّن في المتصفح.</div>' +
       '<div class="noor-ai-privacy" id="ai-font-status"></div>' +
       '<div class="noor-ai-privacy"><label class="noor-ai-consent"><input type="checkbox" id="ai-data-consent"' + (c.dataContextApproved ? ' checked' : '') + '>' +
         '<span><b>أسمح للمساعدين بقراءة بيانات رِباط اللازمة للطلب.</b><small>عند التفعيل، تُرسل مقتطفات من الأقسام التي تسمح بها لكل مساعد إلى مزود النموذج لمعالجة طلبك. يمكنك إيقاف ذلك في أي وقت. لا تُرسل كلمات المرور أو مفاتيح الخزنة.</small></span></label></div>' +
@@ -473,7 +464,7 @@
         '<button type="button" class="btn btn-sm" id="ai-key-send">إرسال إلى الخادم</button></div>' +
         '<p class="muted" id="ai-key-msg"></p></div>' +
         '<div class="field"><label>النموذج</label><select class="input" id="ai-model">' + models + '</select>' +
-        '<p class="noor-ai-model-help">للقراءة من سجلات رِباط واقتراح تنفيذ العمليات، اختر نموذجاً تظهر بجانبه عبارة «أدوات النظام». النموذج الافتراضي INTELLECT-4 مجاني ويدعم استدعاء الأدوات.</p>' +
+        '<p class="noor-ai-model-help">النموذج الافتراضي Llama 3.1 8B يعمل عبر Workers AI المدمج، ويدعم أدوات النظام دون مفتاح OpenRouter أو تسجيل دخول. قراءة بيانات خزنتك تبقى متوقفة حتى تمنح إذن المشاركة، وكل تعديل ينتظر موافقتك.</p>' +
         '<label class="noor-ai-paid"><input type="checkbox" id="ai-paid"' + (c.paidApproved ? ' checked' : '') + '>' +
         'أوافق صراحةً استخدام نموذج مدفوع (يُطبَّق فقط عند اختيار نموذج مدفوع)</label></div>' +
         '<div class="meta-line"><button type="button" class="btn btn-sm btn-ghost" id="ai-test">اختبار الاتصال</button>' +
@@ -720,23 +711,16 @@
       if (!chatState.open) toggleChat(); else renderChat();
     });
     var refBtn = document.getElementById('noorAdvRefresh');
-    if (!global.NOOR_CLOUD_MODE) {
-      if (refBtn) {
-        refBtn.disabled = true;
-        refBtn.title = 'تتطلب النصيحة السحابية جلسة حساب موثوقة.';
-      }
-    } else {
-      if (refBtn) refBtn.addEventListener('click', function () {
-        refBtn.disabled = true;
-        AI.refreshAdvice(true).then(function () { injectAdvisor(true); });
+    if (refBtn) refBtn.addEventListener('click', function () {
+      refBtn.disabled = true;
+      AI.refreshAdvice(true).then(function () { injectAdvisor(true); });
+    });
+    /* يعمل ناصح متى توفرت خدمة النموذج، سواء كانت الخزنة محلية أو سحابية. */
+    if (Date.now() - lastAdvRefresh > 60000) {
+      lastAdvRefresh = Date.now();
+      AI.refreshAdvice(false).then(function (a) {
+        if (a && a.status === 'ready' && document.getElementById('noorAdvCard')) injectAdvisor(true);
       });
-      /* تحديث تلقائي غير مكلف — لا يبدأ إلا عند وجود جلسة سحابية موثوقة. */
-      if (Date.now() - lastAdvRefresh > 60000) {
-        lastAdvRefresh = Date.now();
-        AI.refreshAdvice(false).then(function (a) {
-          if (a && a.status === 'ready' && document.getElementById('noorAdvCard')) injectAdvisor(true);
-        });
-      }
     }
   }
 
