@@ -230,3 +230,41 @@
     .noor-ai-chat { inset-inline-start: 8px; inset-inline-end: 8px; width: auto; }
     .noor-ai-activity { inset-inline-start: 8px; inset-inline-end: 8px; width: auto; }
 }
+
+/* Multiline composer, readable text attachments, and explicit operation review. */
+.noor-ai-composer { align-items: flex-end; }
+.noor-ai-composer .noor-ai-input {
+  height: auto;
+  min-height: 42px;
+  max-height: 160px;
+  resize: vertical;
+  line-height: 1.65;
+  padding-block: 8px;
+  font-family: var(--font);
+  white-space: pre-wrap;
+}
+.noor-ai-attach-list { min-height: 0; }
+.noor-ai-attach-list:empty { display: none; }
+.noor-ai-attach-list .chip { display: inline-flex; align-items: center; gap: 6px; }
+.noor-ai-proposal-code {
+  max-height: 180px;
+  overflow: auto;
+  direction: ltr;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  padding: 8px;
+  margin-block: 6px 0;
+  background: var(--bg);
+  border: 1px solid var(--border-light);
+}
+.noor-ai-consent { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; line-height: 1.65; }
+.noor-ai-consent input { flex: 0 0 auto; margin-block-start: 4px; }
+.noor-ai-consent span { display: flex; flex-direction: column; gap: 4px; }
+.noor-ai-consent small { color: var(--ink-3); font-size: var(--fs-xs); line-height: 1.65; }
+.noor-ai-model-help { margin-block-start: 6px; font-size: var(--fs-xs); color: var(--ink-3); line-height: 1.6; }
+@media (max-width: 600px) {
+  .noor-ai-composer { align-items: flex-end; }
+  .noor-ai-composer .noor-ai-input { min-height: 44px; }
+}
