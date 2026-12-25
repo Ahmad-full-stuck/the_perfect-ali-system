@@ -167,8 +167,10 @@ body.hide-sidebar .workspace-header {
 
 /* ---------- 2026-12: consistent safe areas, content insets and project hierarchy ---------- */
 html { scroll-padding-top: env(safe-area-inset-top, 0px); }
-body { font-family: 'Thmanyah Sans', sans-serif; }
-button, input, select, textarea { font-family: 'Thmanyah Sans', sans-serif; }
+html { font-synthesis: none; }
+body { font-family: var(--font, 'Thmanyah Sans', sans-serif); }
+button, input, select, textarea, option { font-family: var(--font, 'Thmanyah Sans', sans-serif); }
+input::placeholder, textarea::placeholder { font-family: var(--font, 'Thmanyah Sans', sans-serif); }
 .workspace-header {
   padding-block-start: calc(var(--space-5) + env(safe-area-inset-top, 0px));
   padding-inline-start: max(var(--space-9), env(safe-area-inset-right, 0px));
