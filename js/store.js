@@ -283,6 +283,10 @@
         g.end_date = addDays(g.start_date, Math.max(1, num(g.weeks, 1)) * 7 - 1);
       }
       g.duration_days = Math.max(1, dayDiff(g.start_date, g.end_date) + 1);
+      g.criteria = normalizeGoalCriteria(
+        Array.isArray(g.criteria) && g.criteria.length ? g.criteria : (g.measure || ''),
+        Array.isArray(g.criteria) ? g.criteria : []
+      );
       /* Existing goals stay in manual-range mode so their saved dates never move on migration. */
       if (g.schedule_mode !== 'duration' && g.schedule_mode !== 'range') g.schedule_mode = 'range';
       if (!Number.isFinite(Number(g.sort))) g.sort = (index + 1) * 100;
@@ -1780,24 +1784,58 @@
       cursor = addDays(g.end_date, 1);
     });
   }
+  function normalizeGoalCriteria(value, previous) {
+    var rows = Array.isArray(value) ? value : String(value || '').split(/\r?\n/);
+    var oldRows = Array.isArray(previous) ? previous : [];
+    if (rows.length > 100) throw new Error('لا يمكن إضافة أكثر من 100 معيار للهدف');
+    var seen = Object.create(null), result = [];
+    rows.forEach(function (item) {
+      var row = item && typeof item === 'object' && !Array.isArray(item) ? item : null;
+      var title = String(row ? (row.title || row.text || row.label || '') : (item || '')).trim();
+      if (!title) return;
+      if (title.length > 500) throw new Error('لا يمكن أن يتجاوز المعيار 500 حرف');
+      var key = title.toLocaleLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      var old = row && row.id ? oldRows.find(function (x) { return String(x.id) === String(row.id); }) : null;
+      if (!old) old = oldRows.find(function (x) { return String(x.title || '').trim().toLocaleLowerCase() === key; });
+      var done = row && typeof row.done === 'boolean' ? row.done : !!(old && old.done);
+      result.push({
+        id: String((row && row.id) || (old && old.id) || uid()),
+        title: title,
+        done: done,
+        completed_at: done ? String((row && row.completed_at) || (old && old.completed_at) || now()) : null
+      });
+    });
+    return result;
+  }
+
   function getGoals() {
     return active(db.goals).slice().sort(goalOrder).map(function (g) {
       var v = find(db.values, g.value_id);
+      var start = g.start_date || todayStr();
+      var end = g.end_date || addDays(start, 6);
+      var durationDays = Math.max(1, num(g.duration_days, dayDiff(start, end) + 1));
+      var criteria = Array.isArray(g.criteria) ? g.criteria : [];
+      var criteriaDone = criteria.filter(function (criterion) { return !!criterion.done; }).length;
+      var today = todayStr();
+      var periodState = today < start ? 'before' : (today > end ? 'ended' : 'active');
+      var elapsedDays = periodState === 'before' ? 0 : Math.min(durationDays, Math.max(0, dayDiff(start, today) + 1));
+      var remainingDays = periodState === 'before' ? durationDays : (periodState === 'ended' ? 0 : Math.max(0, dayDiff(today, end)));
       return {
         id: g.id, value_id: g.value_id || null, value_name: v ? v.name : '',
         title: g.title, why: g.why || '', measure: g.measure || '',
-        start_date: g.start_date || '', end_date: g.end_date || '',
+        criteria: clone(criteria), criteria_total: criteria.length, criteria_done: criteriaDone,
+        progress_pct: criteria.length ? Math.round(criteriaDone / criteria.length * 100) : 0,
+        period_state: periodState, period_elapsed_days: elapsedDays,
+        period_remaining_days: remainingDays,
+        period_elapsed_pct: Math.round(elapsedDays / durationDays * 100),
+        start_date: start, end_date: end,
         schedule_mode: g.schedule_mode || 'range', sort: num(g.sort, 0),
-        duration_days: Math.max(1, num(g.duration_days, dayDiff(g.start_date || todayStr(), g.end_date || addDays(g.start_date || todayStr(), 6)) + 1)),
+        duration_days: durationDays,
         week: g.week || 1, duration: g.duration || 'days', weeks: g.weeks || 1,
         created_at: g.created_at,
-        projects: active(db.projects).filter(function (p) { return p.goal_id === g.id; }).length,
-        evals: db.goal_evals.filter(function (e) { return String(e.goal_id) === String(g.id); }).length,
-        last_score: (function () {
-          var latest = db.goal_evals.filter(function (e) { return String(e.goal_id) === String(g.id); })
-            .sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })[0];
-          return latest ? num(latest.score, 0) : null;
-        })()
+        projects: active(db.projects).filter(function (p) { return p.goal_id === g.id; }).length
       };
     });
   }
@@ -1830,6 +1868,7 @@
     var g = {
       id: uid(), value_id: b.value_id ? String(b.value_id) : null, title: title,
       why: String(b.why || ''), measure: String(b.measure || ''),
+      criteria: normalizeGoalCriteria(b.criteria !== undefined ? b.criteria : b.measure),
       schedule_mode: scheduleMode, duration_days: duration, sort: nextGoalSort(),
       start_date: start, end_date: end,
       week: goalWeek, duration: b.duration || 'days', weeks: goalWeeks,
@@ -1867,6 +1906,9 @@
     }
     if (nextTitle !== null) g.title = nextTitle;
     ['why','measure','duration'].forEach(function (k) { if (b[k] !== undefined) g[k] = b[k]; });
+    if (b.criteria !== undefined || b.measure !== undefined) {
+      g.criteria = normalizeGoalCriteria(b.criteria !== undefined ? b.criteria : b.measure, g.criteria || []);
+    }
     g.schedule_mode = scheduleMode;
     g.duration_days = duration;
     g.start_date = start;
@@ -1921,6 +1963,17 @@
     if (!goal || goal.archived_at) throw new Error('الهدف غير موجود أو مؤرشف');
     goal.archived_at = now();
     save();
+  }
+  function toggleGoalCriterion(goalId, criterionId) {
+    var goal = find(db.goals, goalId);
+    if (!goal || goal.archived_at) throw new Error('الهدف غير موجود أو مؤرشف');
+    if (!Array.isArray(goal.criteria)) goal.criteria = normalizeGoalCriteria(goal.measure || '');
+    var criterion = goal.criteria.find(function (item) { return String(item.id) === String(criterionId); });
+    if (!criterion) throw new Error('معيار الهدف غير موجود');
+    criterion.done = !criterion.done;
+    criterion.completed_at = criterion.done ? now() : null;
+    save();
+    return clone(criterion);
   }
   function getGoalEvals(goalId) {
     return db.goal_evals.filter(function (e) { return !goalId || String(e.goal_id) === String(goalId); })
@@ -3337,6 +3390,7 @@
     distributeValueGoals: distributeValueGoals,
     getGoals: getGoals, addGoal: addGoal, updateGoal: updateGoal, reorderGoals: reorderGoals,
     reorderValueGoals: reorderValueGoals, autoScheduleGoals: autoScheduleGoals, archiveGoal: archiveGoal,
+    toggleGoalCriterion: toggleGoalCriterion,
     getGoalEvals: getGoalEvals, addGoalEval: addGoalEval,
     getHabits: getHabits, addHabit: addHabit, updateHabit: updateHabit, archiveHabit: archiveHabit,
     getBarriers: getBarriers, addBarrierHost: addBarrierHost, addBarrierTask: addBarrierTask,
