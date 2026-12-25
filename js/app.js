@@ -2983,6 +2983,60 @@
     });
   }
 
+  /* محرر تخصيص المساعد الشخصي — كان مفقوداً رغم تصديره في NoorApp،
+     وهذا كان يوقف تنفيذ الملف كله قبل إنشاء الواجهة. */
+  function openAgentEditorModal(id, agent, modelsHtml, toolsHtml, delegatesHtml) {
+    var agentId = String(id || '');
+    var current = agent || {};
+    var title = 'تخصيص المساعد: ' + String(current.name || agentId);
+    var html =
+      '<div class="field"><label for="ribat-agent-name">اسم المساعد</label>' +
+      '<input class="input" id="ribat-agent-name" maxlength="40" value="' + esc(current.name || '') + '"></div>' +
+      '<div class="field"><label for="ribat-agent-desc">الوصف والدور</label>' +
+      '<textarea class="input" id="ribat-agent-desc" rows="2" maxlength="300">' + esc(current.desc || '') + '</textarea></div>' +
+      '<div class="field"><label for="ribat-agent-prompt">التوجيه والتعليمات الخاصة</label>' +
+      '<textarea class="input" id="ribat-agent-prompt" rows="5" placeholder="اتركه فارغاً لاستخدام التعليمات الأساسية للمساعد">' + esc(current.prompt || '') + '</textarea></div>' +
+      '<div class="field"><label for="ribat-agent-model">النموذج</label>' +
+      '<select class="input" id="ribat-agent-model">' + (modelsHtml || '') + '</select></div>' +
+      '<div class="field"><label>أدوات القراءة والتنفيذ المتاحة</label>' +
+      '<div class="noor-agent-tools" id="ribat-agent-tools">' + (toolsHtml || '') + '</div></div>' +
+      '<div class="field"><label for="ribat-agent-delegate">سياسة الاستعانة بمساعد آخر</label>' +
+      '<select class="input" id="ribat-agent-delegate">' + (delegatesHtml || '') + '</select></div>' +
+      '<p class="muted" style="font-size:12px;line-height:1.8">تظل جميع عمليات تعديل بيانات النظام خاضعة لموافقتك الصريحة.</p>' +
+      '<div class="modal-actions"><button type="button" class="btn" id="ribat-agent-save">حفظ التخصيص</button>' +
+      '<button type="button" class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>';
+    openModal(title, html);
+    var saveButton = $('#ribat-agent-save');
+    if (!saveButton) return;
+    saveButton.addEventListener('click', function () {
+      var ai = global.NoorAI;
+      if (!ai || typeof ai.setAgentProfile !== 'function') {
+        toast('تعذر الوصول إلى إعدادات المساعد.');
+        return;
+      }
+      var selectedTools = $('#ribat-agent-tools [data-agent-tool]:checked').map(function (input) {
+        return ai.TOOLS[Number(input.getAttribute('data-agent-tool'))];
+      }).filter(Boolean);
+      var result = ai.setAgentProfile(agentId, {
+        name: $('#ribat-agent-name').value,
+        desc: $('#ribat-agent-desc').value,
+        prompt: $('#ribat-agent-prompt').value,
+        model: $('#ribat-agent-model').value,
+        tools: selectedTools.length ? selectedTools : ai.TOOLS.slice(),
+        delegate: $('#ribat-agent-delegate').value
+      });
+      if (!result || !result.ok) {
+        toast(result && result.reason ? result.reason : 'تعذر حفظ تخصيص المساعد.');
+        return;
+      }
+      closeModal();
+      if (global.NoorAIUI && typeof global.NoorAIUI.renderAssistantsPage === 'function') {
+        global.NoorAIUI.renderAssistantsPage();
+      }
+      toast('تم حفظ تخصيص المساعد.');
+    });
+  }
+
   /* ================= التهيئة ================= */
   function init() {
     updateProfileUI();
