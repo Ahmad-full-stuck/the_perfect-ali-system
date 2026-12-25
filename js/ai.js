@@ -316,8 +316,9 @@
   function route(text) {
     var explicit = null;
     Object.keys(AGENTS).forEach(function (id) {
-      var n = getAgent(id).name;
-      if (explicit) return;
+      var profile = getAgent(id);
+      if (explicit || !profile.enabled) return;
+      var n = profile.name;
       if (text.indexOf('تحدث مع ' + n) >= 0 || text.indexOf('مع ' + n + ':') >= 0 ||
           text.indexOf('[' + n + ']') >= 0) explicit = id;
     });
@@ -325,7 +326,7 @@
     var best = null, bestScore = 0;
     Object.keys(AGENTS).forEach(function (id) {
       var a = AGENTS[id];
-      if (!a.keywords || !a.keywords.length) return;
+      if (!getAgent(id).enabled || !a.keywords || !a.keywords.length) return;
       var score = 0;
       a.keywords.forEach(function (kw) { if (text.indexOf(kw) >= 0) score += kw.length; });
       if (score > bestScore) { bestScore = score; best = id; }
@@ -359,19 +360,24 @@
       .catch(function () { return { ok: false, offline: true }; });
   }
 
-  function activeModel() {
+  function activeModel(agentId) {
     var c = cfg();
-    var m = MODEL_REGISTRY.find(function (x) { return x.id === c.model; }) || MODEL_REGISTRY[0];
+    var profile = agentId && AGENTS[agentId] ? getAgent(agentId) : null;
+    var selected = profile && profile.model && profile.model !== 'auto' ? profile.model : c.model;
+    var m = MODEL_REGISTRY.find(function (x) { return x.id === selected; }) || MODEL_REGISTRY[0];
     if (!m.free && !c.paidApproved) return { ok: false, reason: 'نموذج مدفوع — يتطلب موافقة صريحة' };
     return { ok: true, model: m };
   }
 
   function callLLM(messages, opts) {
-    var am = activeModel();
+    var am = activeModel(opts && opts.agentId);
     if (!am.ok) return Promise.resolve({ ok: false, reason: am.reason });
     return safeFetch(apiUrl('/api/ai/chat'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: am.model.id, messages: messages, agentId: opts && opts.agentId })
+      body: JSON.stringify({
+        model: am.model.id, messages: messages, agentId: opts && opts.agentId,
+        paidApproved: cfg().paidApproved === true
+      })
     }).then(function (r) {
       return r.json().then(function (j) {
         if (!r.ok || !j.content) {
@@ -404,6 +410,9 @@
     if (!userText || !String(userText).trim()) return Promise.resolve({ ok: false, reason: 'نص فارغ' });
     var r = route(String(userText));
     var target = agentId && agentId !== 'auto' ? agentId : r.agent;
+    if (!AGENTS[target] || !getAgent(target).enabled) {
+      return Promise.resolve({ ok: false, reason: 'هذا المساعد متوقف حالياً. فعّله من قسم المساعد الشخصي أولاً.' });
+    }
     var depth = opts.depth || 0;
     if (depth > cfg().delegationMaxDepth) {
       logActivity({ agent: target, action: 'تجاوز حد التفويض', status: 'blocked' });
@@ -522,6 +531,11 @@
 
   function refreshAdvice(force) {
     var today = new Date().toISOString().slice(0, 10);
+    if (!getAgent('nasih').enabled) {
+      var disabled = { date: today, text: '', status: 'disabled', requests: adviceState().requests || 0 };
+      saveAdvice(disabled);
+      return Promise.resolve(disabled);
+    }
     var a = adviceState();
     if (!force && a.date === today && (a.text || a.status === 'offline')) {
       return Promise.resolve(a); /* لا استهلاك للطلبات دون داعٍ */
@@ -562,6 +576,7 @@
     return Object.assign({}, a, {
       name: custom.name || a.name,
       desc: custom.desc || a.role,
+      enabled: custom.enabled !== false,
       prompt: custom.prompt || null,
       temp: custom.temp != null ? custom.temp : a.temp,
       model: custom.model || 'auto',
@@ -578,7 +593,8 @@
     var a = c.agents[id];
     if (patch.name != null) a.name = String(patch.name).trim().slice(0, 40) || AGENTS[id].name;
     if (patch.desc != null) a.desc = String(patch.desc).trim().slice(0, 300);
-    if (patch.prompt != null) a.prompt = patch.prompt;
+    if (patch.enabled != null) a.enabled = !!patch.enabled;
+    if (patch.prompt != null) a.prompt = String(patch.prompt || '');
     if (patch.tools != null) a.tools = Array.isArray(patch.tools) ? patch.tools : TOOLS.slice();
     if (patch.delegate != null && DELEGATE_POLICIES[patch.delegate]) a.delegate = patch.delegate;
     if (patch.model != null) {
@@ -589,6 +605,16 @@
     logActivity({ agent: id, action: 'تعديل تخصيص المساعد', status: 'config' });
     return { ok: true };
   }
+  function setAgentEnabled(id, enabled) {
+    if (!AGENTS[id]) return { ok: false, reason: 'مساعد غير معروف' };
+    var c = cfg();
+    if (!c.agents[id]) c.agents[id] = {};
+    c.agents[id].enabled = !!enabled;
+    lsSet(K.config, c);
+    logActivity({ agent: id, action: enabled ? 'تفعيل المساعد' : 'إيقاف المساعد', status: 'config' });
+    return { ok: true, enabled: !!enabled };
+  }
+
   function setAgentPrompt(id, prompt, temp) {
     if (!AGENTS[id]) return { ok: false };
     var c = cfg();
@@ -603,7 +629,7 @@
   global.NoorAI = {
     STAGES: STAGES, NARR_CATS: NARR_CATS, MODEL_REGISTRY: MODEL_REGISTRY, AGENTS: AGENTS,
     config: cfg, saveConfig: saveCfg,
-    getAgent: getAgent, setAgentPrompt: setAgentPrompt, setAgentProfile: setAgentProfile,
+    getAgent: getAgent, setAgentPrompt: setAgentPrompt, setAgentProfile: setAgentProfile, setAgentEnabled: setAgentEnabled,
     TOOLS: TOOLS, DELEGATE_POLICIES: DELEGATE_POLICIES,
     route: route, chat: chat, delegate: delegate,
     getMessages: getMessages, pushMessage: pushMessage, summarize: summarize,
