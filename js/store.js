@@ -1702,34 +1702,31 @@
     if (!nextName) throw new Error('اسم القيمة مطلوب');
     v.name = nextName;
     if (b.notes !== undefined) v.notes = String(b.notes || '');
-    if (b.duration_days !== undefined) v.duration_days = checkedGoalDuration(b.duration_days);
+    var scheduleChanged = false;
+    if (b.duration_days !== undefined) {
+      v.duration_days = checkedGoalDuration(b.duration_days);
+      scheduleChanged = true;
+    }
     if (b.start_date !== undefined) {
       var start = String(b.start_date || '').slice(0, 10);
       if (!validDateString(start)) throw new Error('تاريخ بداية القيمة غير صالح');
+      if (start !== v.start_date) scheduleChanged = true;
       v.start_date = start;
     }
     if (b.sort !== undefined && Number.isFinite(Number(b.sort))) v.sort = Number(b.sort);
+    if (scheduleChanged) reflowDurationGoals(id);
     save(); return clone(v);
   }
-  /* توزيع أهداف القيمة تسلسلياً داخل مدة القيمة نفسها */
+  /* التوزيع التلقائي يحفظ نمط المدة لكل هدف، ثم يرتبه داخل قيمة مالكه فقط. */
   function distributeValueGoals(valueId) {
     var value = find(db.values, valueId);
     if (!value || value.archived_at) throw new Error('القيمة غير موجودة أو مؤرشفة');
-    var start = validDateString(value.start_date) ? value.start_date : (db.settings.plan_start || todayStr());
-    var total = Math.max(1, num(value.duration_days, 365));
     var goals = active(db.goals).filter(function (g) { return String(g.value_id) === String(valueId); }).sort(goalOrder);
-    var cursor = start;
     goals.forEach(function (g) {
-      var duration = checkedGoalDuration(g.duration_days || 7);
-      var end = addDays(cursor, duration - 1);
-      g.schedule_mode = 'range';
-      g.duration_days = duration;
-      g.start_date = cursor;
-      g.end_date = end;
-      cursor = addDays(end, 1);
+      g.schedule_mode = 'duration';
+      g.duration_days = checkedGoalDuration(g.duration_days || 7);
     });
-    value.start_date = start;
-    value.duration_days = Math.max(total, dayDiff(start, cursor) + 1);
+    reflowDurationGoals(valueId);
     save();
     return clone(getValues().find(function (v) { return String(v.id) === String(valueId); }));
   }
@@ -1744,16 +1741,44 @@
       String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
       String(a.id || '').localeCompare(String(b.id || ''));
   }
-  function reflowDurationGoals() {
-    var cursor = validDateString(db.settings.plan_start) ? db.settings.plan_start : todayStr();
-    active(db.goals).filter(function (g) { return g.schedule_mode === 'duration'; })
-      .sort(goalOrder).forEach(function (g) {
-        var duration = checkedGoalDuration(g.duration_days || (dayDiff(g.start_date || cursor, g.end_date || addDays(cursor, 6)) + 1));
-        g.duration_days = duration;
-        g.start_date = cursor;
-        g.end_date = addDays(cursor, duration - 1);
-        cursor = addDays(g.end_date, 1);
-      });
+  /* كل قيمة تملك تسلسلاً زمنياً مستقلاً، والأهداف القديمة غير المرتبطة تبقى في خط مستقل. */
+  function reflowDurationGoals(valueId) {
+    var planStart = validDateString(db.settings.plan_start) ? db.settings.plan_start : todayStr();
+    var activeValues = active(db.values);
+    var automatic = active(db.goals).filter(function (g) { return g.schedule_mode === 'duration'; });
+    function reflowGroup(id, start) {
+      var cursor = validDateString(start) ? start : planStart;
+      automatic.filter(function (g) { return String(g.value_id || '') === String(id || ''); })
+        .sort(goalOrder).forEach(function (g) {
+          var duration = checkedGoalDuration(g.duration_days || (dayDiff(g.start_date || cursor, g.end_date || addDays(cursor, 6)) + 1));
+          g.duration_days = duration;
+          g.start_date = cursor;
+          g.end_date = addDays(cursor, duration - 1);
+          cursor = addDays(g.end_date, 1);
+        });
+    }
+    if (valueId !== undefined && valueId !== null && valueId !== '') {
+      var owner = find(db.values, valueId);
+      if (!owner || owner.archived_at) throw new Error('القيمة غير موجودة أو مؤرشفة');
+      reflowGroup(owner.id, owner.start_date);
+      return;
+    }
+    var activeIds = Object.create(null);
+    activeValues.forEach(function (value) {
+      activeIds[String(value.id)] = true;
+      reflowGroup(value.id, value.start_date);
+    });
+    var orphans = automatic.filter(function (goal) {
+      return !goal.value_id || !activeIds[String(goal.value_id)];
+    }).sort(goalOrder);
+    var cursor = planStart;
+    orphans.forEach(function (g) {
+      var duration = checkedGoalDuration(g.duration_days || (dayDiff(g.start_date || cursor, g.end_date || addDays(cursor, 6)) + 1));
+      g.duration_days = duration;
+      g.start_date = cursor;
+      g.end_date = addDays(cursor, duration - 1);
+      cursor = addDays(g.end_date, 1);
+    });
   }
   function getGoals() {
     return active(db.goals).slice().sort(goalOrder).map(function (g) {
@@ -1811,7 +1836,7 @@
       created_at: now(), archived_at: null
     };
     db.goals.push(g);
-    if (scheduleMode === 'duration') reflowDurationGoals();
+    reflowDurationGoals();
     save(); return clone(g);
   }
   function updateGoal(id, b) {
@@ -1849,7 +1874,7 @@
     if (b.value_id !== undefined) g.value_id = b.value_id ? String(b.value_id) : null;
     if (nextWeek !== null) g.week = nextWeek;
     if (nextWeeks !== null) g.weeks = nextWeeks;
-    if (scheduleMode === 'duration') reflowDurationGoals();
+    reflowDurationGoals();
     save(); return clone(g);
   }
   function reorderGoals(ids) {
@@ -1870,8 +1895,24 @@
     save();
     return clone(getGoals());
   }
-  function autoScheduleGoals() {
-    reflowDurationGoals();
+  function reorderValueGoals(valueId, ids) {
+    if (!Array.isArray(ids)) throw new Error('قائمة ترتيب الأهداف غير صالحة');
+    var value = find(db.values, valueId);
+    if (!value || value.archived_at) throw new Error('القيمة غير موجودة أو مؤرشفة');
+    var group = active(db.goals).filter(function (g) { return String(g.value_id) === String(valueId); });
+    var seen = Object.create(null), ordered = [];
+    ids.forEach(function (id) {
+      var goal = group.find(function (g) { return String(g.id) === String(id); });
+      if (goal && !seen[String(goal.id)]) { seen[String(goal.id)] = true; ordered.push(goal); }
+    });
+    group.filter(function (g) { return !seen[String(g.id)]; }).sort(goalOrder).forEach(function (g) { ordered.push(g); });
+    ordered.forEach(function (g, index) { g.sort = (index + 1) * 100; });
+    reflowDurationGoals(valueId);
+    save();
+    return clone(getValues().find(function (v) { return String(v.id) === String(valueId); }));
+  }
+  function autoScheduleGoals(valueId) {
+    reflowDurationGoals(valueId);
     save();
     return clone(getGoals());
   }
@@ -3294,7 +3335,8 @@
     linkLibraryToProject: linkLibraryToProject, unlinkLibraryFromProject: unlinkLibraryFromProject,
     getValues: getValues, addValue: addValue, updateValue: updateValue, archiveValue: archiveValue,
     distributeValueGoals: distributeValueGoals,
-    getGoals: getGoals, addGoal: addGoal, updateGoal: updateGoal, reorderGoals: reorderGoals, autoScheduleGoals: autoScheduleGoals, archiveGoal: archiveGoal,
+    getGoals: getGoals, addGoal: addGoal, updateGoal: updateGoal, reorderGoals: reorderGoals,
+    reorderValueGoals: reorderValueGoals, autoScheduleGoals: autoScheduleGoals, archiveGoal: archiveGoal,
     getGoalEvals: getGoalEvals, addGoalEval: addGoalEval,
     getHabits: getHabits, addHabit: addHabit, updateHabit: updateHabit, archiveHabit: archiveHabit,
     getBarriers: getBarriers, addBarrierHost: addBarrierHost, addBarrierTask: addBarrierTask,
