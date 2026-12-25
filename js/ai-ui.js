@@ -266,7 +266,7 @@
         '<button type="button" class="btn btn-sm btn-ghost" data-agent-edit="' + esc(id) + '">تخصيص</button></div></article>';
     }).join('');
     content.innerHTML = '<div class="page-head"><div><h2 class="page-title">المساعد الشخصي</h2>' +
-      '<p class="page-sub">لكل مساعد وصف وموجّه ونموذج ومفتاح OpenRouter مستقل يُحفظ مشفّراً على هذا الجهاز.</p></div>' +
+      '<p class="page-sub">لكل مساعد وصف وموجّه ونموذج ومفتاح OpenRouter مستقل يُدخل محلياً ويبقى في ذاكرة الجلسة.</p></div>' +
       '<button type="button" class="btn btn-ghost" id="noor-agent-settings">إعدادات الاتصال</button></div>' +
       '<div class="noor-agents-intro"><strong>الدليل</strong><span>الموجّه الداخلي يختار المساعد المناسب تلقائياً، ولا يحتاج إلى مفتاح تشغيل مستقل.</span></div>' +
       '<div class="noor-agents-grid">' + cards + '</div>';
