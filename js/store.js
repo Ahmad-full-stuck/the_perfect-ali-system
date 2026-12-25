@@ -1821,14 +1821,15 @@
       var today = todayStr();
       var periodState = today < start ? 'before' : (today > end ? 'ended' : 'active');
       var elapsedDays = periodState === 'before' ? 0 : Math.min(durationDays, Math.max(0, dayDiff(start, today) + 1));
-      var remainingDays = periodState === 'before' ? durationDays : (periodState === 'ended' ? 0 : Math.max(0, dayDiff(today, end)));
+      var daysToStart = periodState === 'before' ? Math.max(0, dayDiff(today, start)) : 0;
+      var remainingDays = periodState === 'before' ? durationDays : (periodState === 'ended' ? 0 : Math.max(1, dayDiff(today, end) + 1));
       return {
         id: g.id, value_id: g.value_id || null, value_name: v ? v.name : '',
         title: g.title, why: g.why || '', measure: g.measure || '',
         criteria: clone(criteria), criteria_total: criteria.length, criteria_done: criteriaDone,
         progress_pct: criteria.length ? Math.round(criteriaDone / criteria.length * 100) : 0,
         period_state: periodState, period_elapsed_days: elapsedDays,
-        period_remaining_days: remainingDays,
+        period_days_to_start: daysToStart, period_remaining_days: remainingDays,
         period_elapsed_pct: Math.round(elapsedDays / durationDays * 100),
         start_date: start, end_date: end,
         schedule_mode: g.schedule_mode || 'range', sort: num(g.sort, 0),
