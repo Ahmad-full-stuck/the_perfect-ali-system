@@ -8,7 +8,8 @@
     top: auto;
     bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     /* dir=rtl: بداية السطر = الحافة اليمنى → الزاوية السفلية اليمنى المقابلة لأعلى اليسار */
-    inset-inline-start: max(16px, env(safe-area-inset-right, 0px));
+    inset-inline-start: auto;
+    inset-inline-end: max(16px, env(safe-area-inset-left, 0px));
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
