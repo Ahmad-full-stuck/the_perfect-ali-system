@@ -268,3 +268,20 @@
   .noor-ai-composer { align-items: flex-end; }
   .noor-ai-composer .noor-ai-input { min-height: 44px; }
 }
+
+.noor-ai-local-toast {
+  position: fixed;
+  inset-inline: max(16px, env(safe-area-inset-left, 0px));
+  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  z-index: 1300;
+  width: min(440px, calc(100vw - 32px));
+  margin-inline: auto;
+  padding: 10px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+}
+.noor-ai-local-toast[hidden] { display: none; }
