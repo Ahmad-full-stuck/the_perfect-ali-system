@@ -1288,9 +1288,12 @@
   }
   function rerenderAfterProjectChange() {
     if (state.page === 'projects') renderProjects();
+    else if (state.page === 'vision') renderVision();
+    else if (state.page === 'journal') renderJournal();
     else if (state.page === 'stats') renderStats();
     else if (state.page === 'library') renderLibrary();
     else if (state.page === 'archive') renderArchive();
+    else if (state.page === 'today') renderToday();
   }
   function toggleProjectComplete(id) {
     tryFn(function () {
@@ -1457,7 +1460,11 @@
     };
     tryFn(function () { if (id) S.updateProject(id, b); else S.addProject(b); closeModal(); rerenderAfterProjectChange(); toast(id ? 'تم حفظ التعديلات' : 'أُضيف المشروع'); });
   }
-  function archiveProject(id) { confirmBox('أرشفة المشروع', 'ستُحفظ كل مهامه في الأرشيف.', function () { tryFn(function () { S.archiveProject(id); renderProjects(); }); }); }
+  function archiveProject(id) {
+    confirmBox('أرشفة المشروع', 'ستُحفظ كل مهامه في الأرشيف.', function () {
+      tryFn(function () { S.archiveProject(id); rerenderAfterProjectChange(); });
+    });
+  }
   function openProjectTask(projectId, id) {
     var p = S.getProjects().find(function (x) { return String(x.id) === String(projectId); });
     if (!p) return;
