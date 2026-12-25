@@ -20,79 +20,7 @@
   var internalKeys = new Set(['noor_dirty', 'noor_last_change', 'noor_unlocked'].concat(AI_KEYS));
   var syncTimer = null;
 
-  /* مفاتيح النماذج المنفصلة: تشفير محلي في IndexedDB، خارج مزامنة الخزنة. */
-  var LOCAL_AI_DB = 'ribat-ai-local-secrets-v1', LOCAL_AI_STORE = 'records';
-  var LOCAL_AI_KEY_ID = 'device-encryption-key', localAIDBPromise = null, localAIKeyPromise = null;
-  function openLocalAIDB() {
-    if (!root.indexedDB) return Promise.reject(new Error('هذا المتصفح لا يدعم التخزين المحلي الآمن للمفاتيح.'));
-    if (localAIDBPromise) return localAIDBPromise;
-    localAIDBPromise = new Promise(function(resolve,reject) {
-      var req;
-      try { req=root.indexedDB.open(LOCAL_AI_DB,1); } catch(e) { reject(e); return; }
-      req.onupgradeneeded=function(){ if(!req.result.objectStoreNames.contains(LOCAL_AI_STORE)) req.result.createObjectStore(LOCAL_AI_STORE,{keyPath:'id'}); };
-      req.onsuccess=function(){ resolve(req.result); };
-      req.onerror=function(){ reject(req.error||new Error('تعذر فتح مخزن مفاتيح المساعدين.')); };
-      req.onblocked=function(){ reject(new Error('مخزن مفاتيح المساعدين مشغول في تبويب آخر.')); };
-    }).catch(function(e){localAIDBPromise=null;throw e;});
-    return localAIDBPromise;
-  }
-  function readLocalAIRecord(id) {
-    return openLocalAIDB().then(function(db){return new Promise(function(resolve,reject){
-      var req=db.transaction(LOCAL_AI_STORE,'readonly').objectStore(LOCAL_AI_STORE).get(id);
-      req.onsuccess=function(){resolve(req.result||null);}; req.onerror=function(){reject(req.error||new Error('تعذر قراءة المفتاح المحلي.'));};
-    });});
-  }
-  function writeLocalAIRecord(record) {
-    return openLocalAIDB().then(function(db){return new Promise(function(resolve,reject){
-      var tx=db.transaction(LOCAL_AI_STORE,'readwrite'); tx.objectStore(LOCAL_AI_STORE).put(record);
-      tx.oncomplete=function(){resolve(true);}; tx.onerror=function(){reject(tx.error||new Error('تعذر حفظ المفتاح المحلي.'));};
-      tx.onabort=function(){reject(tx.error||new Error('أُلغيت عملية حفظ المفتاح المحلي.'));};
-    });});
-  }
-  function getLocalAIEncryptionKey() {
-    if(localAIKeyPromise) return localAIKeyPromise;
-    localAIKeyPromise=readLocalAIRecord(LOCAL_AI_KEY_ID).then(function(record){
-      if(record&&record.key&&record.key.algorithm&&record.key.algorithm.name==='AES-GCM') return record.key;
-      return crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']).then(function(key){
-        return writeLocalAIRecord({id:LOCAL_AI_KEY_ID,key:key,format:'ribat-local-ai-key-v1'}).then(function(){return key;});
-      });
-    }).catch(function(e){localAIKeyPromise=null;throw e;});
-    return localAIKeyPromise;
-  }
-  function validLocalAIAgentId(id){return /^[a-z][a-z0-9_-]{0,39}$/.test(String(id||''));}
-  function saveLocalAISecret(agentId,secret) {
-    agentId=String(agentId||''); secret=String(secret||'').trim();
-    if(!validLocalAIAgentId(agentId)) return Promise.reject(new Error('معرّف المساعد غير صالح.'));
-    if(!secret||secret.length>4096) return Promise.reject(new Error('المفتاح فارغ أو أطول من الحد المسموح.'));
-    return getLocalAIEncryptionKey().then(function(key){
-      var iv=randomBytes(12);
-      return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(secret)).then(function(cipher){
-        return writeLocalAIRecord({id:'agent-key:'+agentId,iv:encode64(iv),ciphertext:encode64(new Uint8Array(cipher)),format:'ribat-local-agent-secret-v1',updated_at:new Date().toISOString()});
-      });
-    });
-  }
-  function getLocalAISecret(agentId) {
-    agentId=String(agentId||''); if(!validLocalAIAgentId(agentId)) return Promise.reject(new Error('معرّف المساعد غير صالح.'));
-    return readLocalAIRecord('agent-key:'+agentId).then(function(record){
-      if(!record) return '';
-      if(record.format!=='ribat-local-agent-secret-v1') throw new Error('صيغة المفتاح المحلي غير معروفة.');
-      return getLocalAIEncryptionKey().then(function(key){
-        var iv=decode64(record.iv); if(iv.length!==12) throw new Error('بيانات تشفير المفتاح المحلي غير صالحة.');
-        return crypto.subtle.decrypt({name:'AES-GCM',iv:iv},key,decode64(record.ciphertext)).then(function(bytes){return new TextDecoder().decode(bytes);});
-      });
-    });
-  }
-  function hasLocalAISecret(agentId) {
-    agentId=String(agentId||''); if(!validLocalAIAgentId(agentId)) return Promise.resolve(false);
-    return readLocalAIRecord('agent-key:'+agentId).then(function(r){return !!(r&&r.format==='ribat-local-agent-secret-v1');});
-  }
-  function deleteLocalAISecret(agentId) {
-    agentId=String(agentId||''); if(!validLocalAIAgentId(agentId)) return Promise.reject(new Error('معرّف المساعد غير صالح.'));
-    return openLocalAIDB().then(function(db){return new Promise(function(resolve,reject){
-      var tx=db.transaction(LOCAL_AI_STORE,'readwrite'); tx.objectStore(LOCAL_AI_STORE).delete('agent-key:'+agentId);
-      tx.oncomplete=function(){resolve(true);}; tx.onerror=function(){reject(tx.error||new Error('تعذر حذف المفتاح المحلي.'));};
-    });});
-  }
+  var syncTimer = null;
 
   function normalizedRevision(value) {
     if (typeof value !== 'number' && typeof value !== 'string') return null;
@@ -597,10 +525,6 @@
       return encryptBytes(bytes);
     },
     decryptFile: async function (iv, bytes) { return new Uint8Array(await decryptBytes(iv, bytes)); },
-    getEmail: function () { return accountEmail; },
-    saveLocalAISecret: saveLocalAISecret,
-    getLocalAISecret: getLocalAISecret,
-    hasLocalAISecret: hasLocalAISecret,
-    deleteLocalAISecret: deleteLocalAISecret
+    getEmail: function () { return accountEmail; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
