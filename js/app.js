@@ -2998,6 +2998,10 @@
       '<textarea class="input" id="ribat-agent-prompt" rows="5" placeholder="اتركه فارغاً لاستخدام التعليمات الأساسية للمساعد">' + esc(current.prompt || '') + '</textarea></div>' +
       '<div class="field"><label for="ribat-agent-model">النموذج</label>' +
       '<select class="input" id="ribat-agent-model">' + (modelsHtml || '') + '</select></div>' +
+      '<div class="field"><label for="ribat-agent-key">مفتاح OpenRouter الخاص بهذا المساعد</label>' +
+      '<input type="password" class="input" id="ribat-agent-key" autocomplete="off" spellcheck="false" placeholder="sk-or-… (اتركه فارغاً إن كان محفوظاً)">' +
+      '<small class="muted" id="ribat-agent-key-status">المفتاح يُحفظ مشفّراً محلياً على هذا الجهاز ولا يُرسل إلى خادم رِباط.</small>' +
+      '<button type="button" class="btn btn-xs btn-ghost" id="ribat-agent-key-clear">حذف مفتاح هذا المساعد</button></div>' +
       '<div class="field"><label>أدوات القراءة والتنفيذ المتاحة</label>' +
       '<div class="noor-agent-tools" id="ribat-agent-tools">' + (toolsHtml || '') + '</div></div>' +
       '<div class="field"><label for="ribat-agent-delegate">سياسة الاستعانة بمساعد آخر</label>' +
@@ -3006,6 +3010,23 @@
       '<div class="modal-actions"><button type="button" class="btn" id="ribat-agent-save">حفظ التخصيص</button>' +
       '<button type="button" class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>';
     openModal(title, html);
+    var aiKeys = global.NoorAI;
+    var keyStatus = $('#ribat-agent-key-status');
+    if (aiKeys && typeof aiKeys.hasAgentKey === 'function') {
+      aiKeys.hasAgentKey(agentId).then(function(hasKey) {
+        if (keyStatus) keyStatus.textContent = hasKey
+          ? 'يوجد مفتاح محفوظ مشفّراً محلياً لهذا المساعد.'
+          : 'لا يوجد مفتاح محفوظ. يمكن استخدام النموذج المدمج دون مفتاح.';
+      });
+    }
+    var clearKey = $('#ribat-agent-key-clear');
+    if (clearKey) clearKey.addEventListener('click', function() {
+      if (!aiKeys || typeof aiKeys.clearAgentKey !== 'function') return;
+      aiKeys.clearAgentKey(agentId).then(function(result) {
+        toast(result.ok ? 'حُذف مفتاح هذا المساعد من هذا الجهاز.' : result.reason);
+        if (keyStatus && result.ok) keyStatus.textContent = 'لا يوجد مفتاح محفوظ لهذا المساعد.';
+      });
+    });
     var saveButton = $('#ribat-agent-save');
     if (!saveButton) return;
     saveButton.addEventListener('click', function () {
@@ -3017,23 +3038,27 @@
       var selectedTools = $('#ribat-agent-tools [data-agent-tool]:checked').map(function (input) {
         return ai.TOOLS[Number(input.getAttribute('data-agent-tool'))];
       }).filter(Boolean);
-      var result = ai.setAgentProfile(agentId, {
-        name: $('#ribat-agent-name').value,
-        desc: $('#ribat-agent-desc').value,
-        prompt: $('#ribat-agent-prompt').value,
-        model: $('#ribat-agent-model').value,
-        tools: selectedTools.length ? selectedTools : ai.TOOLS.slice(),
-        delegate: $('#ribat-agent-delegate').value
+      var typedKey = String($('#ribat-agent-key').value || '').trim();
+      (typedKey ? ai.setAgentKey(agentId, typedKey) : Promise.resolve({ ok: true })).then(function(keyResult) {
+        if (!keyResult.ok) { toast(keyResult.reason || 'تعذر حفظ مفتاح المساعد.'); return; }
+        var result = ai.setAgentProfile(agentId, {
+          name: $('#ribat-agent-name').value,
+          desc: $('#ribat-agent-desc').value,
+          prompt: $('#ribat-agent-prompt').value,
+          model: $('#ribat-agent-model').value,
+          tools: selectedTools.length ? selectedTools : ai.TOOLS.slice(),
+          delegate: $('#ribat-agent-delegate').value
+        });
+        if (!result || !result.ok) {
+          toast(result && result.reason ? result.reason : 'تعذر حفظ تخصيص المساعد.');
+          return;
+        }
+        closeModal();
+        if (global.NoorAIUI && typeof global.NoorAIUI.renderAssistantsPage === 'function') {
+          global.NoorAIUI.renderAssistantsPage();
+        }
+        toast('تم حفظ تخصيص المساعد ومفتاحه المحلي المشفّر إن أُدخل.');
       });
-      if (!result || !result.ok) {
-        toast(result && result.reason ? result.reason : 'تعذر حفظ تخصيص المساعد.');
-        return;
-      }
-      closeModal();
-      if (global.NoorAIUI && typeof global.NoorAIUI.renderAssistantsPage === 'function') {
-        global.NoorAIUI.renderAssistantsPage();
-      }
-      toast('تم حفظ تخصيص المساعد.');
     });
   }
 
