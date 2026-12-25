@@ -459,7 +459,7 @@
       '<div class="noor-ai-set-sec"><h4>الاتصال والنموذج</h4>' +
         '<div class="field"><label>عنوان خادمك (اختياري — لاستضافة بخادم خاص)</label>' +
         '<input type="text" class="input" id="ai-server" dir="ltr" placeholder="اتركه فارغًا للمسار النسبي /api/ai" value="' + esc((c && c.serverUrl) || '') + '"></div>' +
-        '<div class="field"><label>مفتاح الخدمة (OpenRouter) — يُرسل إلى الخادم</label>' +
+        '<div class="field"><label>مفتاح OpenRouter اختياري — يحتاج جلسة موثوقة لإضافته</label>' +
         '<div class="meta-line"><input type="password" class="input" id="ai-key" placeholder="sk-or-…" autocomplete="off">' +
         '<button type="button" class="btn btn-sm" id="ai-key-send">إرسال إلى الخادم</button></div>' +
         '<p class="muted" id="ai-key-msg"></p></div>' +
