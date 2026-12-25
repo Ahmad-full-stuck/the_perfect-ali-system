@@ -46,13 +46,14 @@
 
   /* ---------------- سجل النماذج (مجاني مُعتمد قبل الاستخدام) ---------------- */
   var MODEL_REGISTRY = [
-    { id: 'deepseek/deepseek-chat-v3-1-turbo', label: 'DeepSeek V3.1 Turbo', free: true, verified: false },
-    { id: 'deepseek/deepseek-r1', label: 'DeepSeek R1', free: true, verified: false },
-    { id: 'moonshotai/kimi-k2.6', label: 'Kimi K2.6', free: true, verified: false },
-    { id: 'nvidia/nemotron-3-super-120b-a12b:free', label: 'NVIDIA Nemotron 3 Super', free: true, verified: false },
-    { id: 'z-ai/glm-4.6-flash', label: 'GLM 4.6 Flash', free: true, verified: false },
-    { id: 'qwen/qwen3-coder', label: 'Qwen3 Coder', free: true, verified: false },
-    { id: 'openai/gpt-5-nano', label: 'GPT-5 Nano (مدفوع)', free: false, verified: false }
+    { id: 'prime-intellect/intellect-4:free', label: 'INTELLECT-4 (مجاني · يدعم الأدوات)', free: true, tools: true, verified: false },
+    { id: 'deepseek/deepseek-chat-v3-1-turbo', label: 'DeepSeek V3.1 Turbo', free: true, tools: false, verified: false },
+    { id: 'deepseek/deepseek-r1', label: 'DeepSeek R1', free: true, tools: false, verified: false },
+    { id: 'moonshotai/kimi-k2.6', label: 'Kimi K2.6', free: true, tools: false, verified: false },
+    { id: 'nvidia/nemotron-3-super-120b-a12b:free', label: 'NVIDIA Nemotron 3 Super', free: true, tools: false, verified: false },
+    { id: 'z-ai/glm-4.6-flash', label: 'GLM 4.6 Flash', free: true, tools: false, verified: false },
+    { id: 'qwen/qwen3-coder', label: 'Qwen3 Coder', free: true, tools: false, verified: false },
+    { id: 'openai/gpt-5-nano', label: 'GPT-5 Nano (مدفوع)', free: false, tools: false, verified: false }
   ];
 
   /* ---------------- المساعدون (11 مساعداً + الدليل) ---------------- */
@@ -104,6 +105,7 @@
     serverUrl: '',            /* فارغ = المسار النسبي /api/ai */
     model: MODEL_REGISTRY[0].id,
     paidApproved: false,      /* موافقة صريحة على النماذج المدفوعة */
+    dataContextApproved: false, /* لا تُقرأ بيانات الخزنة ولا تُرسل للمزوّد قبل موافقة المستخدم */
     agents: {},               /* تعديل الموجّهات: {id:{prompt, temp, model?}} */
     reviewer: {
       criteria: [
@@ -246,27 +248,85 @@
 
   /* ---------------- بوابة الموافقة قبل أي تغيير في البيانات ---------------- */
   var PERMISSIONS = {
-    addTask: 1, updateTask: 1, addGoal: 1, updateGoal: 1, addValue: 1, updateValue: 1,
-    addProject: 1, addExperience: 1, addJournal: 1, addHabit: 1, addLibrary: 1
+    addTask: 1, updateTask: 1, toggleTask: 1,
+    addGoal: 1, updateGoal: 1, addValue: 1, updateValue: 1,
+    addProject: 1, updateProject: 1, addProjectTask: 1, toggleProjectTask: 1,
+    addExperience: 1, addJournal: 1, addHabit: 1, addLibrary: 1
   };
   var pending = lsGet('noor.ai.proposals.v1', []);
   function savePending() { lsSet('noor.ai.proposals.v1', pending); }
 
+  function validateProposal(permission, args) {
+    if (!PERMISSIONS[permission] || !Array.isArray(args)) return { ok: false, reason: 'صلاحية أو بيانات العملية غير مسموحة' };
+    var text = function (value, max) { return typeof value === 'string' && value.trim().length > 0 && value.length <= max; };
+    var plain = function (value) { return !!value && typeof value === 'object' && !Array.isArray(value); };
+    var id = function (value) { return text(String(value || ''), 160); };
+    var fields = {
+      addTask: ['title','desc','date','project_id','subs','subs_mode','subs_source','optional_subs'],
+      updateTask: ['title','desc','date','project_id','subs','subs_mode','subs_source','optional_subs'],
+      addGoal: ['title','value_id','why','criteria','measure','schedule_mode','duration_days','start_date','end_date','week','weeks','duration'],
+      updateGoal: ['title','value_id','why','criteria','measure','schedule_mode','duration_days','start_date','end_date','week','weeks','duration'],
+      addProject: ['name','type','goal_id','notes','color','link','summary','subjects','author','rating','cover','file','file_name','video_url','duration','days','start_date','flow','library_ids','focused'],
+      updateProject: ['name','type','goal_id','notes','color','link','summary','subjects','author','rating','cover','file','file_name','video_url','duration','days','start_date','flow','library_ids','focused','active'],
+      addProjectTask: ['title','desc','days','times','repeat_required','mode','subtasks','subtasks_mode','subtasks_required','hours'],
+      addJournal: ['body','title','type','space','date','mood','tags','period_day','period_start','period_end'],
+      addHabit: ['title','days'],
+      addLibrary: ['title','kind','tags','notes','link','author','rating','summary','cover','file','file_name','video_url','project_ids'],
+      addExperience: ['title','body','category','goal_id','tags']
+    };
+    var objectPermissions = ['addTask','updateTask','addGoal','updateGoal','addProject','updateProject','addProjectTask','addJournal','addHabit','addLibrary','addExperience'];
+    if (objectPermissions.indexOf(permission) >= 0) {
+      var objectIndex = permission === 'addProjectTask' ? 1 : (permission === 'updateTask' || permission === 'updateGoal' || permission === 'updateProject' ? 1 : 0);
+      var payload = args[objectIndex];
+      if (!plain(payload)) return { ok: false, reason: 'بيانات العملية يجب أن تكون كائناً صالحاً' };
+      var allowed = fields[permission] || [];
+      var clean = {};
+      Object.keys(payload).forEach(function (key) {
+        if (allowed.indexOf(key) >= 0) clean[key] = payload[key];
+      });
+      var requiredTitle = permission === 'addProject' || permission === 'updateProject' ? 'name' : 'title';
+      if (['addJournal'].indexOf(permission) >= 0) {
+        if (!text(clean.body, 12000)) return { ok: false, reason: 'محتوى التدوينة مطلوب وبحد أقصى 12000 حرف' };
+      } else if (!text(clean[requiredTitle], 500)) {
+        return { ok: false, reason: 'عنوان العملية مطلوب' };
+      }
+      if (permission === 'addTask' || permission === 'updateTask') {
+        if (clean.desc != null && String(clean.desc).length > 4000) return { ok: false, reason: 'وصف المهمة طويل جداً' };
+      }
+      if ((permission === 'addGoal' || permission === 'updateGoal') && typeof clean.criteria === 'string' && clean.criteria.length > 12000) {
+        return { ok: false, reason: 'قائمة المعايير طويلة جداً' };
+      }
+      args = args.slice();
+      args[objectIndex] = clean;
+    } else if (permission === 'toggleTask') {
+      if (args.length !== 2 || !id(args[0]) || typeof args[1] !== 'boolean') return { ok: false, reason: 'بيانات إتمام المهمة غير صالحة' };
+    } else if (permission === 'toggleProjectTask') {
+      if (args.length !== 1 || !id(args[0])) return { ok: false, reason: 'معرّف مهمة المشروع غير صالح' };
+    } else if (permission === 'updateValue' || permission === 'updateGoal' || permission === 'updateTask' || permission === 'updateProject') {
+      if (!id(args[0])) return { ok: false, reason: 'معرّف السجل غير صالح' };
+    } else if (permission === 'addProjectTask') {
+      if (!id(args[0])) return { ok: false, reason: 'معرّف المشروع غير صالح' };
+    }
+    if (JSON.stringify(args).length > 20000) return { ok: false, reason: 'حجم التغيير المقترح أكبر من الحد المسموح' };
+    return { ok: true, args: args };
+  }
+
   function requestChange(req) {
-    if (!req || !PERMISSIONS[req.permission]) {
-      logActivity({ agent: req && req.agent, action: 'طلب مرفوض مسبقاً', status: 'blocked',
-        detail: 'صلاحية غير مسموحة: ' + (req && req.permission) });
-      return { ok: false, reason: 'صلاحية غير مسموحة' };
+    var checked = req && validateProposal(req.permission, req.args || []);
+    if (!checked || !checked.ok) {
+      logActivity({ agent: req && req.agent, action: 'طلب تغيير مرفوض', status: 'blocked',
+        detail: checked ? checked.reason : 'طلب غير صالح' });
+      return { ok: false, reason: checked ? checked.reason : 'طلب غير صالح' };
     }
     var proposal = {
       id: 'p' + Date.now() + Math.random().toString(36).slice(2, 5),
       agent: req.agent || 'daleel',
       permission: req.permission,
-      args: req.args || [],
-      label: req.label || 'تغيير في البيانات',
+      args: checked.args,
+      label: String(req.label || 'تغيير في البيانات').slice(0, 180),
       current: req.current || null,
-      proposed: req.proposed || null,
-      reason: req.reason || '',
+      proposed: req.proposed || JSON.stringify(checked.args[checked.args.length - 1] || {}, null, 2),
+      reason: String(req.reason || 'مقترح من المساعد — ينتظر موافقتك').slice(0, 400),
       status: 'pending',
       t: Date.now()
     };
@@ -278,7 +338,19 @@
   function getProposals(status) {
     return pending.filter(function (p) { return !status || p.status === status; });
   }
-  function decideProposal(id, decision, editedLabel) {
+  function editProposal(id, editedArgs) {
+    var p = pending.find(function (x) { return x.id === id; });
+    if (!p || p.status !== 'pending') return { ok: false, reason: 'الطلب غير موجود أو تمت معالجته' };
+    var checked = validateProposal(p.permission, editedArgs);
+    if (!checked.ok) return checked;
+    p.args = checked.args;
+    p.proposed = JSON.stringify(checked.args[checked.args.length - 1] || {}, null, 2);
+    p.label = 'تعديل مقترح: ' + p.label.replace(/^تعديل مقترح:\s*/, '');
+    savePending();
+    logActivity({ agent: p.agent, action: 'تعديل بيانات طلب الموافقة', status: 'pending', proposalId: p.id });
+    return { ok: true, proposal: p };
+  }
+  function decideProposal(id, decision) {
     var p = pending.find(function (x) { return x.id === id; });
     if (!p) return { ok: false, reason: 'غير موجود' };
     if (p.status !== 'pending') return { ok: false, reason: 'سُبقت المعالجة' };
@@ -287,33 +359,29 @@
       logActivity({ agent: p.agent, action: 'رفض: ' + p.label, status: 'rejected', proposalId: p.id });
       return { ok: true, status: 'rejected' };
     }
-    if (decision === 'edit') {
-      p.label = editedLabel || p.label; p.status = 'edited'; savePending();
-      logActivity({ agent: p.agent, action: 'تعديل الطلب: ' + p.label, status: 'edited', proposalId: p.id });
-      return { ok: true, status: 'edited', proposal: p };
-    }
-    /* الموافقة: تنفيذ عبر القائمة البيضاء فقط */
+    var checked = validateProposal(p.permission, p.args || []);
+    if (!checked.ok) return checked;
     var S = global.NoorStore;
-    if (!S || typeof S[p.permission] !== 'function') {
-      p.status = 'error'; savePending();
-      return { ok: false, reason: 'الوظيفة غير متاحة' };
-    }
+    if (!S || typeof S[p.permission] !== 'function') return { ok: false, reason: 'الوظيفة غير متاحة في هذا الإصدار' };
     try {
-      S[p.permission].apply(null, p.args);
+      S[p.permission].apply(null, checked.args);
       p.status = 'approved'; savePending();
       logActivity({ agent: p.agent, action: 'تنفيذ بعد موافقة: ' + p.label, status: 'approved',
         proposalId: p.id });
-      if (typeof global.NoorApp !== 'undefined' && global.NoorApp.refreshPage) global.NoorApp.refreshPage();
+      if (global.NoorApp && typeof global.NoorApp.go === 'function') {
+        global.NoorApp.go(document.body && document.body.dataset.page || 'today');
+      }
       return { ok: true, status: 'approved' };
     } catch (e) {
-      p.status = 'error'; savePending();
-      logActivity({ agent: p.agent, action: 'فشل التنفيذ: ' + p.label, status: 'error' });
-      return { ok: false, reason: String(e && e.message || e) };
+      p.status = 'error'; p.error = String(e && e.message || e); savePending();
+      logActivity({ agent: p.agent, action: 'فشل التنفيذ: ' + p.label, status: 'error', detail: p.error });
+      return { ok: false, reason: p.error };
     }
   }
 
   /* ---------------- التوجيه (الدليل) ---------------- */
   function route(text) {
+    text = String(text || '');
     var explicit = null;
     Object.keys(AGENTS).forEach(function (id) {
       var profile = getAgent(id);
@@ -332,129 +400,242 @@
       if (score > bestScore) { bestScore = score; best = id; }
     });
     if (best) return { agent: best, by: 'keywords', score: bestScore };
-    return { agent: 'daleel', by: 'fallback' };
+    return { agent: 'sadeed', by: 'fallback' };
   }
 
-  /* ---------------- المزود (الخادم فقط — بلا مفتاح في المتصفح) ---------------- */
-  function apiUrl(path) {
-    var base = (cfg().serverUrl || '').replace(/\/$/, '');
-    return (base || '') + path;
-  }
-  /* استدعاء شبكي آمن: غياب fetch أو أي خطأ = وضع عدم الاتصال بصدق */
-  function safeFetch(url, opts) {
-    try {
-      if (typeof fetch !== 'function') return Promise.reject(new Error('no fetch'));
-      return Promise.resolve().then(function () { return fetch(url, opts); });
-    } catch (e) { return Promise.reject(e); }
-  }
-  function serverStatus() {
-    return safeFetch(apiUrl('/api/ai/status'), { method: 'GET' })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, data: j }; }); })
-      .catch(function () { return { ok: false, offline: true }; });
-  }
-  function sendKeyToServer(key) {
-    return safeFetch(apiUrl('/api/ai/key'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: key })
-    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, data: j }; }); })
-      .catch(function () { return { ok: false, offline: true }; });
+  /* ---------------- أدوات رِباط: قراءة فعلية + مقترحات كتابة بموافقة ---------------- */
+  function getReadToolNames(agentId) {
+    var a = getAgent(agentId), c = cfg(), tools = a.tools || TOOLS;
+    if (!c.dataContextApproved) return [];
+    var names = [];
+    if (tools.indexOf(TOOLS[0]) >= 0) names.push('read_tasks', 'read_journal');
+    if (tools.indexOf(TOOLS[1]) >= 0) names.push('read_goals_projects');
+    if (tools.indexOf(TOOLS[2]) >= 0) names.push('read_library_experiences');
+    if (tools.indexOf(TOOLS[3]) >= 0) names.push('read_progress_summary');
+    return names;
   }
 
-  function activeModel(agentId) {
-    var c = cfg();
-    var profile = agentId && AGENTS[agentId] ? getAgent(agentId) : null;
-    var selected = profile && profile.model && profile.model !== 'auto' ? profile.model : c.model;
-    var m = MODEL_REGISTRY.find(function (x) { return x.id === selected; }) || MODEL_REGISTRY[0];
-    if (!m.free && !c.paidApproved) return { ok: false, reason: 'نموذج مدفوع — يتطلب موافقة صريحة' };
-    return { ok: true, model: m };
-  }
-
-  function callLLM(messages, opts) {
-    var am = activeModel(opts && opts.agentId);
-    if (!am.ok) return Promise.resolve({ ok: false, reason: am.reason });
-    return safeFetch(apiUrl('/api/ai/chat'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: am.model.id, messages: messages, agentId: opts && opts.agentId,
-        paidApproved: cfg().paidApproved === true
-      })
-    }).then(function (r) {
-      return r.json().then(function (j) {
-        if (!r.ok || !j.content) {
-          return { ok: false, offline: r.status === 404 || r.status === 402,
-            reason: j.error || 'استجابة غير صالحة' };
-        }
-        var reg = MODEL_REGISTRY.find(function (x) { return x.id === (j.model || am.model.id); });
-        if (reg) reg.verified = true; /* تحقق فعلي بعد نجاح حقيقي */
-        return { ok: true, content: j.content, model: j.model || am.model.id };
-      });
-    }).catch(function () { return { ok: false, offline: true, reason: 'الخادم غير متاح على هذا الاستضافة' }; });
-  }
-
-  /* ---------------- محادثة المساعد (مع تفويض محدود) ---------------- */
-  function buildMessages(agentId, userText, depth) {
-    var a = getAgent(agentId);
-    var system = (a.prompt || baseRules(a.name, a.tools, DELEGATE_POLICIES[a.delegate])) +
-      '\n\nدورك: ' + a.desc + '.';
-    var ctx = memoryContext(agentId);
-    if (ctx) system += '\n\nسياق من ذاكرتك:\n' + ctx;
-    if (depth > 0) system += '\nأنت الآن تُفوَّض من مساعد آخر (عمق ' + depth + ').';
-    var hist = getMessages(agentId).slice(-8).map(function (m) {
-      return { role: m.role === 'user' ? 'user' : 'assistant', content: m.content };
+  function getToolDefinitions(agentId) {
+    var readNames = getReadToolNames(agentId);
+    var definitions = [
+      ['read_tasks','قراءة المهام اليومية والقادمة المسجلة فعلياً في رِباط.',{from_date:{type:'string',description:'تاريخ بداية اختياري بصيغة YYYY-MM-DD'},to_date:{type:'string',description:'تاريخ نهاية اختياري بصيغة YYYY-MM-DD'},limit:{type:'integer',minimum:1,maximum:50} },[]],
+      ['read_journal','قراءة مقتطفات اليوميات والأفكار المسجلة. لا تُرجع المرفقات أو بيانات الحساب.',{limit:{type:'integer',minimum:1,maximum:15},type:{type:'string'}},[]],
+      ['read_goals_projects','قراءة القيم والأهداف ومعايير إنجازها والمشاريع ومهام المشاريع.',{limit:{type:'integer',minimum:1,maximum:30}},[]],
+      ['read_library_experiences','قراءة مقتطفات من المكتبة والتجارب والمصادر المسجلة.',{limit:{type:'integer',minimum:1,maximum:20}},[]],
+      ['read_progress_summary','حساب ملخص تقدّم من سجلات المهام والأهداف والجلسات دون تغييرها.',{},[]],
+      ['propose_add_task','اقتراح إضافة مهمة يومية. لن تُضاف إلا بعد موافقتك على بطاقة التغيير.',{title:{type:'string'},desc:{type:'string'},date:{type:'string',description:'YYYY-MM-DD; اختياري'},project_id:{type:'string'}},['title']],
+      ['propose_update_task','اقتراح تعديل مهمة يومية موجودة.',{task_id:{type:'string'},title:{type:'string'},desc:{type:'string'},date:{type:'string'}},['task_id']],
+      ['propose_complete_task','اقتراح تسجيل إتمام مهمة يومية. يتحقق النظام من الخطوات الفرعية والتكرار.',{task_id:{type:'string'}},['task_id']],
+      ['propose_add_goal','اقتراح إنشاء هدف ومعاييره ومدته.',{title:{type:'string'},why:{type:'string'},criteria:{type:'array',items:{type:'string'}},start_date:{type:'string'},end_date:{type:'string'},duration_days:{type:'integer',minimum:1},schedule_mode:{type:'string',enum:['duration','range']},value_id:{type:'string'}},['title']],
+      ['propose_update_goal','اقتراح تعديل هدف موجود.',{goal_id:{type:'string'},title:{type:'string'},why:{type:'string'},criteria:{type:'array',items:{type:'string'}},duration_days:{type:'integer',minimum:1}},['goal_id']],
+      ['propose_add_project','اقتراح إنشاء مشروع وربطه بهدف اختياري.',{name:{type:'string'},type:{type:'string'},goal_id:{type:'string'},notes:{type:'string'},start_date:{type:'string'},duration:{type:'integer',minimum:1}},['name']],
+      ['propose_add_project_task','اقتراح إضافة مهمة إلى مشروع قائم.',{project_id:{type:'string'},title:{type:'string'},desc:{type:'string'},times:{type:'integer',minimum:1,maximum:100}},['project_id','title']],
+      ['propose_complete_project_task','اقتراح تسجيل تنفيذ واحد لمهمة مشروع.',{project_task_id:{type:'string'}},['project_task_id']],
+      ['propose_add_journal_entry','اقتراح إضافة تدوينة أو فكرة أو معرفة.',{title:{type:'string'},body:{type:'string'},type:{type:'string',enum:['يومية','مشاعر','قرار','فكرة','معرفة']},space:{type:'string',enum:['وعي ذاتي','تجميع معرفة','مشاريع']},date:{type:'string'},mood:{type:'string'},tags:{type:'string'}},['body']],
+      ['propose_add_habit','اقتراح إضافة عادة.',{title:{type:'string'},days:{type:'string'}},['title']],
+      ['propose_add_library_item','اقتراح إضافة مصدر إلى المكتبة.',{title:{type:'string'},kind:{type:'string'},author:{type:'string'},notes:{type:'string'},summary:{type:'string'},link:{type:'string'},tags:{type:'string'}},['title']],
+      ['propose_add_experience','اقتراح حفظ تجربة أو درس مستفاد.',{title:{type:'string'},body:{type:'string'},category:{type:'string'},goal_id:{type:'string'},tags:{type:'string'}},['title']]
+    ];
+    var readSet = Object.create(null);
+    readNames.forEach(function (n) { readSet[n] = true; });
+    return definitions.filter(function (d) {
+      if (d[0].indexOf('read_') === 0) return !!readSet[d[0]];
+      return true;
+    }).map(function (d) {
+      return { type:'function', function:{
+        name:d[0], description:d[1],
+        parameters:{ type:'object', properties:d[2], required:d[3], additionalProperties:false }
+      }};
     });
-    return [{ role: 'system', content: system }].concat(hist, [{ role: 'user', content: userText }]);
+  }
+
+  function clipped(value, maxChars) {
+    var raw = JSON.stringify(value);
+    if (raw.length <= maxChars) return value;
+    return { truncated:true, note:'تم تقليص البيانات المعروضة لتناسب سياق المحادثة.', excerpt:raw.slice(0,maxChars) };
+  }
+
+  function readStoreTool(name, args) {
+    var S = global.NoorStore;
+    if (!S || typeof S.dump !== 'function') throw new Error('بيانات رِباط غير جاهزة');
+    var data = S.dump().data || {};
+    var limit = Math.max(1, Math.min(50, Number(args.limit) || 20));
+    if (name === 'read_tasks') {
+      var today = S.todayStr ? S.todayStr() : new Date().toISOString().slice(0,10);
+      var from = args.from_date || today, to = args.to_date || '';
+      return clipped((data.tasks || []).filter(function (t) {
+        return !t.archived_at && String(t.date || '') >= from && (!to || String(t.date || '') <= to);
+      }).sort(function(a,b){return String(a.date||'').localeCompare(String(b.date||''));}).slice(0,limit)
+        .map(function(t){return {id:t.id,date:t.date,title:t.title,desc:t.desc||'',done:!!t.done,source:t.source||'manual',project_id:t.project_id||null};}),7000);
+    }
+    if (name === 'read_journal') {
+      var entries = typeof S.getJournal === 'function' ? S.getJournal(args.type || null, null) : (data.journal || []);
+      return clipped(entries.slice(0,Math.min(15,limit)).map(function(j){
+        return {id:j.id,date:j.date,type:j.type,title:j.title||'',body:String(j.body||'').slice(0,1800),mood:j.mood||'',tags:j.tags||'',space:j.space||''};
+      }),9000);
+    }
+    if (name === 'read_goals_projects') {
+      var goals = typeof S.getGoals === 'function' ? S.getGoals() : [];
+      var projects = typeof S.getProjects === 'function' ? S.getProjects() : [];
+      return clipped({
+        goals:goals.slice(0,Math.min(30,limit)).map(function(g){return {id:g.id,title:g.title,why:g.why,start_date:g.start_date,end_date:g.end_date,duration_days:g.duration_days,criteria:g.criteria,criteria_done:g.criteria_done,criteria_total:g.criteria_total,progress_pct:g.progress_pct};}),
+        projects:projects.slice(0,Math.min(30,limit)).map(function(p){return {id:p.id,name:p.name,type:p.type,goal_id:p.goal_id,goal_title:p.goal_title,tasks:(p.tasks||[]).slice(0,30).map(function(t){return {id:t.id,title:t.title,desc:t.desc,done_count:t.done_count,times:t.times,completed:!!t.completed_at};})};})
+      },11000);
+    }
+    if (name === 'read_library_experiences') {
+      var library = typeof S.getLibrary === 'function' ? S.getLibrary() : [];
+      var experiences = typeof S.getExperiences === 'function' ? S.getExperiences() : [];
+      return clipped({
+        library:library.slice(0,Math.min(20,limit)).map(function(x){return {id:x.id,title:x.title,kind:x.kind,author:x.author,summary:String(x.summary||x.notes||'').slice(0,700),link:x.link||''};}),
+        experiences:experiences.slice(0,Math.min(20,limit)).map(function(x){return {id:x.id,title:x.title,body:String(x.body||'').slice(0,900),category:x.category,goal_id:x.goal_id,tags:x.tags};})
+      },9000);
+    }
+    if (name === 'read_progress_summary') {
+      var tasks=(data.tasks||[]).filter(function(t){return !t.archived_at;});
+      var projects=(data.projects||[]).filter(function(p){return !p.archived_at;});
+      var goals=typeof S.getGoals==='function'?S.getGoals():[];
+      return {
+        tasks:{total:tasks.length,completed:tasks.filter(function(t){return !!t.done;}).length,today:tasks.filter(function(t){return t.date===S.todayStr();}).length,today_completed:tasks.filter(function(t){return t.date===S.todayStr()&&!!t.done;}).length},
+        projects:{total:projects.length,completed:projects.filter(function(p){return !!p.completed_at;}).length},
+        goals:{total:goals.length,average_criteria_progress:goals.length?Math.round(goals.reduce(function(n,g){return n+(g.progress_pct||0);},0)/goals.length):0,items:goals.slice(0,30).map(function(g){return {title:g.title,completed:g.criteria_done,total:g.criteria_total,progress_pct:g.progress_pct,end_date:g.end_date};})},
+        focus_sessions:(data.sessions||[]).length
+      };
+    }
+    throw new Error('أداة قراءة غير معروفة');
+  }
+
+  function proposalFromTool(agentId, name, args) {
+    var permission, callArgs, label, proposed;
+    switch (name) {
+      case 'propose_add_task':
+        permission='addTask'; callArgs=[{title:args.title,desc:args.desc||'',date:args.date,project_id:args.project_id||null}]; label='إضافة مهمة: '+args.title; break;
+      case 'propose_update_task':
+        permission='updateTask'; callArgs=[args.task_id,{title:args.title,desc:args.desc,date:args.date}]; label='تعديل مهمة'; break;
+      case 'propose_complete_task':
+        permission='toggleTask'; callArgs=[args.task_id,true]; label='إتمام مهمة'; break;
+      case 'propose_add_goal':
+        permission='addGoal'; callArgs=[{title:args.title,why:args.why||'',criteria:Array.isArray(args.criteria)?args.criteria:[],start_date:args.start_date,end_date:args.end_date,duration_days:args.duration_days,schedule_mode:args.schedule_mode||'duration',value_id:args.value_id||null}]; label='إضافة هدف: '+args.title; break;
+      case 'propose_update_goal':
+        permission='updateGoal'; callArgs=[args.goal_id,{title:args.title,why:args.why,criteria:args.criteria,duration_days:args.duration_days}]; label='تعديل هدف'; break;
+      case 'propose_add_project':
+        permission='addProject'; callArgs=[{name:args.name,type:args.type||'عام',goal_id:args.goal_id||null,notes:args.notes||'',start_date:args.start_date,duration:args.duration}]; label='إنشاء مشروع: '+args.name; break;
+      case 'propose_add_project_task':
+        permission='addProjectTask'; callArgs=[args.project_id,{title:args.title,desc:args.desc||'',times:args.times||1}]; label='إضافة مهمة مشروع: '+args.title; break;
+      case 'propose_complete_project_task':
+        permission='toggleProjectTask'; callArgs=[args.project_task_id]; label='تسجيل تنفيذ مهمة مشروع'; break;
+      case 'propose_add_journal_entry':
+        permission='addJournal'; callArgs=[{title:args.title||'',body:args.body,type:args.type||'فكرة',space:args.space||'وعي ذاتي',date:args.date,mood:args.mood||'',tags:args.tags||''}]; label='إضافة تدوينة'; break;
+      case 'propose_add_habit':
+        permission='addHabit'; callArgs=[{title:args.title,days:args.days||''}]; label='إضافة عادة: '+args.title; break;
+      case 'propose_add_library_item':
+        permission='addLibrary'; callArgs=[{title:args.title,kind:args.kind||'كتاب',author:args.author||'',notes:args.notes||'',summary:args.summary||'',link:args.link||'',tags:args.tags||''}]; label='إضافة مصدر للمكتبة: '+args.title; break;
+      case 'propose_add_experience':
+        permission='addExperience'; callArgs=[{title:args.title,body:args.body||'',category:args.category||'تجربة',goal_id:args.goal_id||null,tags:args.tags||''}]; label='حفظ تجربة: '+args.title; break;
+      default: return {ok:false,reason:'عملية غير معروفة'};
+    }
+    proposed=JSON.stringify(callArgs[callArgs.length-1],null,2);
+    return requestChange({agent:agentId,permission:permission,args:callArgs,label:label,proposed:proposed,
+      reason:'اقترحها المساعد بعد فهم طلبك؛ لا تُنفّذ قبل موافقتك.'});
+  }
+
+  function executeToolCall(agentId, call) {
+    var fn=call && call.function && call.function.name;
+    var args;
+    try { args=JSON.parse(call.function.arguments || '{}'); }
+    catch (_) { return Promise.resolve({ok:false,error:'تعذر قراءة معاملات الأداة؛ لم يحدث أي تغيير.'}); }
+    if (!args || typeof args!=='object' || Array.isArray(args)) return Promise.resolve({ok:false,error:'صيغة معاملات الأداة غير صالحة.'});
+    try {
+      if (fn.indexOf('read_')===0) {
+        if (getReadToolNames(agentId).indexOf(fn)<0) throw new Error('لم تمنح إذن قراءة هذا النوع من البيانات.');
+        return Promise.resolve({ok:true,data:readStoreTool(fn,args)});
+      }
+      if (fn.indexOf('propose_')===0) {
+        var result=proposalFromTool(agentId,fn,args);
+        if (!result.ok) return Promise.resolve({ok:false,error:result.reason});
+        return Promise.resolve({ok:true,requires_user_approval:true,proposal_id:result.proposal.id,label:result.proposal.label});
+      }
+      return Promise.resolve({ok:false,error:'هذه الأداة غير معتمدة.'});
+    } catch(e) {
+      return Promise.resolve({ok:false,error:String(e && e.message || e)});
+    }
+  }
+
+  function buildSystemMessage(agentId, depth) {
+    var a=getAgent(agentId), c=cfg();
+    var system=(a.prompt || baseRules(a.name,a.tools,DELEGATE_POLICIES[a.delegate])) +
+      '\\n\\nدورك: '+a.desc+'.' +
+      '\\nقواعد التنفيذ: لا تدّعِ أنك أضفت أو عدّلت أو أنجزت شيئاً إلا إذا أعادت أداة النظام نتيجة نجاح. كل أداة تبدأ بـ propose_ تنشئ طلباً ينتظر موافقة المستخدم ولا تنفّذ التغيير بنفسها. لا تطلب كلمة المرور أو مفاتيح الخدمة داخل المحادثة. لا تخترع معرفات؛ اقرأ السجل أولاً أو اطلب توضيحاً.' +
+      (c.dataContextApproved
+        ? '\\nمسموح لك قراءة أنواع السجلات التي ظهرت أدواتها ضمن قائمة الأدوات فقط. استخدم القراءة قبل تعديل سجل موجود.'
+        : '\\nلم يمنح المستخدم موافقة مشاركة بيانات الخزنة مع مزود النموذج؛ لا توجد أدوات لقراءة سجلاته. لا تزعم أنك اطّلعت عليها.');
+    var ctx=memoryContext(agentId);
+    if(ctx) system+='\\n\\nسياق من ذاكرتك:\\n'+ctx;
+    if(depth>0) system+='\\nأنت الآن تُفوَّض من مساعد آخر (عمق '+depth+').';
+    return system;
+  }
+
+  function buildMessages(agentId, userText, depth) {
+    var history=getMessages(agentId).slice(-9);
+    if(history.length && history[history.length-1].role==='user' && history[history.length-1].content===userText) history.pop();
+    var hist=history.slice(-8).map(function(m){return {role:m.role==='user'?'user':'assistant',content:m.content};});
+    return [{role:'system',content:buildSystemMessage(agentId,depth)}].concat(hist,[{role:'user',content:userText}]);
   }
 
   function chat(agentId, userText, opts) {
-    opts = opts || {};
-    if (!userText || !String(userText).trim()) return Promise.resolve({ ok: false, reason: 'نص فارغ' });
-    var r = route(String(userText));
-    var target = agentId && agentId !== 'auto' ? agentId : r.agent;
-    if (!AGENTS[target] || !getAgent(target).enabled) {
-      return Promise.resolve({ ok: false, reason: 'هذا المساعد متوقف حالياً. فعّله من قسم المساعد الشخصي أولاً.' });
-    }
-    var depth = opts.depth || 0;
-    if (depth > cfg().delegationMaxDepth) {
-      logActivity({ agent: target, action: 'تجاوز حد التفويض', status: 'blocked' });
-      return Promise.resolve({ ok: false, reason: 'تجاوز حد التفويض المسموح' });
-    }
-    pushMessage(target, 'user', userText, { routedBy: r.by, depth: depth });
-    logActivity({ agent: target, action: 'طلب مستخدم', status: 'sent' });
-    var msgs = buildMessages(target, userText, depth);
-    return callLLM(msgs, { agentId: target }).then(function (res) {
-      if (!res.ok) {
-        logActivity({ agent: target, action: 'فشل الاتصال بالنموذج', status: 'offline',
-          detail: res.reason || '' });
-        return { ok: false, offline: !!res.offline, reason: res.reason || 'تعذّر التوليد',
-          agent: target, routedBy: r.by };
-      }
-      pushMessage(target, 'assistant', res.content, { model: res.model });
-      logActivity({ agent: target, action: 'استجابة من ' + res.model, status: 'done' });
-      var proposalInText = null;
-      try {
-        var idx = res.content.indexOf('{"change"');
-        if (idx >= 0) {
-          var end = res.content.lastIndexOf('}');
-          var parsed = JSON.parse(res.content.slice(idx, end + 1)).change;
-          if (parsed && parsed.permission) {
-            proposalInText = requestChange({
-              agent: target, permission: parsed.permission, args: parsed.args || [],
-              label: parsed.label || 'تغيير مقترح', reason: 'اقتراح من المساعد'
+    opts=opts||{};
+    userText=String(userText||'').trim();
+    if(!userText) return Promise.resolve({ok:false,reason:'نص فارغ'});
+    var r=route(userText), target=agentId&&agentId!=='auto'?agentId:r.agent;
+    if(!AGENTS[target]||!getAgent(target).enabled) return Promise.resolve({ok:false,reason:'هذا المساعد متوقف حالياً. فعّله من قسم المساعد الشخصي أولاً.'});
+    var depth=opts.depth||0;
+    if(depth>cfg().delegationMaxDepth) return Promise.resolve({ok:false,reason:'تجاوز حد التفويض المسموح'});
+    pushMessage(target,'user',userText,{routedBy:r.by,depth:depth});
+    logActivity({agent:target,action:'طلب مستخدم',status:'sent'});
+    var messages=buildMessages(target,userText,depth);
+    var tools=getToolDefinitions(target), rounds=0, totalCalls=0, proposals=[];
+    function loop() {
+      return callLLM(messages,{agentId:target,tools:tools}).then(function(res){
+        if(!res.ok) return res;
+        var calls=Array.isArray(res.tool_calls)?res.tool_calls:[];
+        if(calls.length && rounds<3 && totalCalls<6) {
+          messages.push({role:'assistant',content:res.content||null,tool_calls:calls.slice(0,6-totalCalls)});
+          var current=calls.slice(0,6-totalCalls);
+          totalCalls+=current.length; rounds++;
+          return current.reduce(function(chain,call){
+            return chain.then(function(){
+              return executeToolCall(target,call).then(function(result){
+                if(result && result.proposal_id) proposals.push(result.proposal_id);
+                messages.push({role:'tool',tool_call_id:call.id,name:call.function&&call.function.name||'',content:JSON.stringify(result)});
+              });
             });
-          }
+          },Promise.resolve()).then(loop);
         }
-      } catch (e) { /* تجاهل اقتراحات غير صالحة */ }
-      return { ok: true, content: res.content, agent: target, routedBy: r.by,
-        proposal: proposalInText && proposalInText.proposal ? proposalInText.proposal : null };
+        if(calls.length) {
+          messages.push({role:'assistant',content:res.content||'توقف تنفيذ الأدوات عند الحد الآمن للجولات. أخبرني بما تريد متابعته.'});
+          return {ok:true,content:res.content||'توقفت عند الحد الآمن لعدد العمليات. راجع طلبات الموافقة الظاهرة ويمكننا متابعة الباقي.',agent:target,model:res.model,proposals:proposals};
+        }
+        return {ok:true,content:res.content||'أُنجزت قراءة البيانات أو تجهيز المقترحات. راجع بطاقات الموافقة الظاهرة.',agent:target,model:res.model,proposals:proposals};
+      });
+    }
+    return loop().then(function(res){
+      if(!res.ok) {
+        logActivity({agent:target,action:'فشل الاتصال بالنموذج',status:'offline',detail:res.reason||''});
+        return {ok:false,offline:!!res.offline,reason:res.reason||'تعذّر التوليد',agent:target,routedBy:r.by};
+      }
+      pushMessage(target,'assistant',res.content,{model:res.model,proposals:res.proposals||[]});
+      logActivity({agent:target,action:'استجابة من '+(res.model||'النموذج'),status:'done'});
+      return {ok:true,content:res.content,agent:target,routedBy:r.by,proposals:res.proposals||[]};
+    }).catch(function(e){
+      logActivity({agent:target,action:'فشل تنفيذ الأدوات',status:'error',detail:String(e&&e.message||e)});
+      return {ok:false,reason:String(e&&e.message||e),agent:target,routedBy:r.by};
     });
   }
 
   function delegate(fromAgent, toAgent, task, depth) {
-    depth = depth || 1;
-    if (!AGENTS[toAgent]) return Promise.resolve({ ok: false, reason: 'مساعد غير معروف' });
-    logActivity({ agent: fromAgent, action: 'تفويض إلى ' + AGENTS[toAgent].name, status: 'delegate',
-      detail: 'عمق ' + depth });
-    return chat(toAgent, '[تفويض من ' + (AGENTS[fromAgent] || {}).name + '] ' + task, { depth: depth });
+    depth=depth||1;
+    if(!AGENTS[toAgent]) return Promise.resolve({ok:false,reason:'مساعد غير معروف'});
+    logActivity({agent:fromAgent,action:'تفويض إلى '+AGENTS[toAgent].name,status:'delegate',detail:'عمق '+depth});
+    return chat(toAgent,'[تفويض من '+(AGENTS[fromAgent]||{}).name+'] '+task,{depth:depth});
   }
 
   /* ---------------- مُمَحِص: مراجعة جوهرية بمعايير قابلة للتعديل ---------------- */
@@ -641,6 +822,8 @@
     getNarrations: getNarrations, addNarration: addNarration, verifyNarration: verifyNarration,
     serverStatus: serverStatus, sendKeyToServer: sendKeyToServer, callLLM: callLLM,
     refreshAdvice: refreshAdvice, adviceState: adviceState,
-    activeModel: activeModel, apiUrl: apiUrl
+    activeModel: activeModel, apiUrl: apiUrl,
+    getToolDefinitions: getToolDefinitions, getReadToolNames: getReadToolNames,
+    editProposal: editProposal
   };
 })(window);
