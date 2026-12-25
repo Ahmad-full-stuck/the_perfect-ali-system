@@ -1412,7 +1412,7 @@
     tryFn(function () {
       S.reorderProjectTasks(projectId, ids);
       openProjectTasks(projectId);
-      if (state.page === 'projects') renderProjects();
+      rerenderAfterProjectChange();
     });
   }
   function openProject(id, goalId) {
