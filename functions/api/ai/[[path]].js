@@ -1,5 +1,5 @@
 /* ==========================================================================
-   functions/api/ai/[[path]].js — خادم نظام نور للذكاء الاصطناعي (Cloudflare Pages)
+   functions/api/ai/[[path]].js — خادم نظام رِباط للذكاء الاصطناعي (Cloudflare Pages)
    --------------------------------------------------------------------------
    - المفتاح يعيش على الخادم فقط: متغير بيئة OPENROUTER_API_KEY أو ربط KV.
      لا يُسجَّل ولا يُعاد إلى المتصفح أبداً.
@@ -89,7 +89,7 @@ export async function onRequest(context) {
           'Authorization': 'Bearer ' + apiKey,
           'Content-Type': 'application/json',
           'HTTP-Referer': url.origin,
-          'X-Title': 'Noor System'
+          'X-Title': 'Ribat System'
         },
         body: JSON.stringify({
           model: model,
