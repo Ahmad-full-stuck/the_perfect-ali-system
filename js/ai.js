@@ -351,7 +351,7 @@
     var checked = validateProposal(p.permission, editedArgs);
     if (!checked.ok) return checked;
     p.args = checked.args;
-    p.proposed = JSON.stringify(checked.args[checked.args.length - 1] || {}, null, 2);
+    p.proposed = JSON.stringify(checked.args, null, 2);
     p.label = 'تعديل مقترح: ' + p.label.replace(/^تعديل مقترح:\s*/, '');
     savePending();
     logActivity({ agent: p.agent, action: 'تعديل بيانات طلب الموافقة', status: 'pending', proposalId: p.id });
@@ -635,6 +635,7 @@
       if (fn.indexOf('propose_')===0) {
         var result=proposalFromTool(agentId,fn,args);
         if (!result.ok) return Promise.resolve({ok:false,error:result.reason});
+        if (result.already_done) return Promise.resolve({ok:true,already_done:true,message:'هذا السجل مكتمل بالفعل؛ لم يُنشأ تغيير جديد.'});
         return Promise.resolve({ok:true,requires_user_approval:true,proposal_id:result.proposal.id,label:result.proposal.label});
       }
       return Promise.resolve({ok:false,error:'هذه الأداة غير معتمدة.'});
