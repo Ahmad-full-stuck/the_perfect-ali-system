@@ -349,8 +349,8 @@
   }
 
   function bindProposalCards(root) {
-    $('.noor-ai-proposal[data-pid]', root).forEach(function (card) {
-      $('button[data-act]', card).forEach(function (b) {
+    $$('.noor-ai-proposal[data-pid]', root).forEach(function (card) {
+      $$('button[data-act]', card).forEach(function (b) {
         b.addEventListener('click', function () {
           var pid = card.dataset.pid, act = b.dataset.act;
           var proposal = AI.getProposals().find(function (p) { return String(p.id) === String(pid); });
