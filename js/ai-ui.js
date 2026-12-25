@@ -152,14 +152,14 @@
     }
     input.value = '';
     var agentSel = chatState.agent;
-    /* رسالة المستخدم تظهر فوراً من الأصل المخزَّن */
-    if (agentSel !== 'auto') AI.pushMessage(agentSel, 'user', text);
+    /* chat() يحفظ رسالة المستخدم مرة واحدة قبل بدء طلب النموذج. */
+    var request = AI.chat(agentSel, text);
     renderChat();
     var body = document.getElementById('noorAiBody');
     if (body) body.insertAdjacentHTML('beforeend',
       '<div class="noor-ai-msg from-agent pending"><div class="noor-ai-msg-meta">…</div>' +
       '<div class="noor-ai-msg-text">جارٍ التوليد</div></div>');
-    AI.chat(agentSel, text).then(function (res) {
+    request.then(function (res) {
       if (agentSel === 'auto' && res.agent) chatState.agent = res.agent;
       renderChat();
       var b = document.getElementById('noorAiBody');
