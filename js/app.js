@@ -489,7 +489,7 @@
         ? 'يبدأ بعد ' + Math.max(0, goal.period_days_to_start) + ' يوم'
         : (goal.period_state === 'ended'
           ? 'انتهت مدة الهدف'
-          : 'انقضى ' + goal.period_elapsed_days + ' من ' + goal.duration_days + ' يوم · متبقٍ ' + goal.period_remaining_days + ' يوم');
+          : 'انقضى ' + goal.period_elapsed_days + ' من ' + goal.duration_days + ' يوم · ' + (goal.period_remaining_days ? 'متبقٍ ' + goal.period_remaining_days + ' يوم' : 'اليوم آخر يوم في المدة'));
       var criteriaRows = totalCriteria ? criteria.map(function (criterion) {
         return '<div class="goal-criterion-row' + (criterion.done ? ' is-done' : '') + '">' +
           '<button type="button" class="task-check goal-criterion-check' + (criterion.done ? ' is-done' : '') + '"' +
