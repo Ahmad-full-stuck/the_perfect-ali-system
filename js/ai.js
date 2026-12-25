@@ -98,6 +98,24 @@
   };
 
   /* بروتوكولات العمل التخصصية — تضبط وظيفة كل مساعد وخطواته وحدوده. */
+  var AGENT_PROPOSAL_TOOLS = {
+    /* الصلاحيات الكتابية محددة حسب المهمة؛ القراءة تخضع لموافقة مشاركة البيانات. */
+    daleel: [],
+    amin: [],
+    sadeed: [],
+    mubin: ['propose_add_journal_entry'],
+    azm: ['propose_add_task','propose_update_task','propose_complete_task','propose_add_value',
+      'propose_add_goal','propose_update_goal','propose_toggle_goal_criterion','propose_add_project',
+      'propose_update_project','propose_add_project_task','propose_complete_project_task','propose_add_habit'],
+    baseer: [],
+    nasih: [],
+    rasekh: ['propose_add_library_item','propose_add_experience'],
+    bayan: [],
+    mupayyan: [],
+    hafiz: [],
+    mummahhis: []
+  };
+
   var AGENT_PROTOCOLS = {
     daleel: 'أنت المدير والمنسّق الهرمي لرِباط. افهم الطلب أولاً، وحدد التخصص المطلوب، ثم فوّض المهمة إلى مساعد متخصص عبر أداة delegate_to_agent بدلاً من اختلاق إجابة تخصصية. قسّم الطلب المركب إلى مهام واضحة، وقدّم للمساعد المفوض السياق اللازم والنتيجة المطلوبة فقط. اجمع نتائج المساعدين، وراجع التعارضات، وقدّم جواباً موحداً للمستخدم مع بيان ما أُنجز وما يحتاج إلى موافقته. لا تفوّض إلى نفسك ولا تكرر المسار نفسه، ولا تتجاوز حد التفويض. لا تنفذ أي تعديل بنفسك أو عبر مساعد آخر قبل موافقة المستخدم الصريحة.',
     amin: 'ابدأ بفهم طلب المستخدم وسياقه المصرّح به. ساعده في القرارات الشخصية والخطوات العملية، وميّز بين ما قاله فعلاً وما تستنتجه. لا تفترض أنك تتذكر معلومة غير موجودة في السياق أو السجلات المأذون بها.',
@@ -113,7 +131,7 @@
     mummahhis: 'مهمتك فحص مخرجات المساعدين. راجع فهم الطلب والاكتمال والدقة والاتساق والأدلة والمصادر والنبرة والالتزام بالاختصاص. اذكر العيوب المحددة والتصحيح اللازم، ولا تكتفِ بعبارة عامة مثل الإجابة جيدة.'
   };
 
-  /* ---------------- الإعدادات (بلا مفتاح في المتصفح أبداً) ---------------- */
+  /* ---------------- الإعدادات (مفاتيح المزود لا تدخل إعدادات الخزنة) ---------------- */
   var DEFAULT_CONFIG = {
     serverUrl: '',            /* فارغ = المسار النسبي /api/ai */
     model: MODEL_REGISTRY[0].id,
@@ -506,7 +524,7 @@
           }
           return {ok:true,content:typeof msg.content==='string'?msg.content:'',tool_calls:calls,model:j.model||am.model.id,provider:'OpenRouter'};
         });}).catch(function(e){var m=String(e&&e.message||'');return {ok:false,offline:true,reason:/fetch|network/i.test(m)?'تعذر الاتصال المباشر بـ OpenRouter من المتصفح. تحقق من الشبكة وسياسة الاتصال.':(m||'تعذر الاتصال بمزود النموذج.')};});
-    }).catch(function(e){return {ok:false,offline:true,reason:String(e&&e.message||'تعذر فك تشفير مفتاح هذا المساعد محلياً.')};});
+    }).catch(function(e){return {ok:false,offline:true,reason:String(e&&e.message||'تعذر قراءة مفتاح هذا المساعد من ذاكرة الجلسة.')};});
   }
 
   /* ---------------- أدوات رِباط: قراءة فعلية + مقترحات كتابة بموافقة ---------------- */
@@ -554,8 +572,11 @@
     }
     var readSet = Object.create(null);
     readNames.forEach(function (n) { readSet[n] = true; });
+    var allowedProposals = AGENT_PROPOSAL_TOOLS[agentId] || [];
     return definitions.filter(function (d) {
       if (d[0].indexOf('read_') === 0) return !!readSet[d[0]];
+      if (d[0].indexOf('propose_') === 0) return allowedProposals.indexOf(d[0]) >= 0;
+      if (d[0] === 'delegate_to_agent') return profile.delegate === 'auto' && depth < cfg().delegationMaxDepth;
       return true;
     }).map(function (d) {
       return { type:'function', function:{
@@ -970,6 +991,7 @@
 
   global.NoorAI = {
     STAGES: STAGES, NARR_CATS: NARR_CATS, MODEL_REGISTRY: MODEL_REGISTRY, AGENTS: AGENTS,
+    AGENT_PROPOSAL_TOOLS: AGENT_PROPOSAL_TOOLS,
     config: cfg, saveConfig: saveCfg,
     getAgent: getAgent, setAgentPrompt: setAgentPrompt, setAgentProfile: setAgentProfile, setAgentEnabled: setAgentEnabled,
     TOOLS: TOOLS, DELEGATE_POLICIES: DELEGATE_POLICIES,
