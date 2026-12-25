@@ -70,13 +70,17 @@
     if (state.booted) return true;
     state.local = true;
     global.NOOR_CLOUD_MODE = false;
+    /* أبقِ شاشة القفل حتى يكتمل تحميل التطبيق؛ عند الفشل أظهر رسالة بدلاً
+       من ترك مساحة العمل خلف شاشة "جارٍ التحميل…" بلا تفسير. */
+    await loadScript('js/store.js?v=32');
+    if (!global.NoorStore) throw new Error('تم تحميل الملف دون تهيئة مخزن رِباط.');
+    await loadScript('js/app.js?v=44');
+    if (!global.NoorApp) throw new Error('لم تكتمل تهيئة واجهة رِباط.');
+    global.NOOR_APP_READY = true;
+    state.booted = true;
     document.documentElement.classList.remove('noor-auth-required');
     document.body.classList.add('noor-unlocked', 'noor-local');
     if (lock) lock.hidden = true;
-    await loadScript('js/store.js?v=32');
-    await loadScript('js/app.js?v=43');
-    global.NOOR_APP_READY = true;
-    state.booted = true;
     return true;
   }
   async function bootCloud() {
