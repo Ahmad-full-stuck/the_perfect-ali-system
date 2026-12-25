@@ -96,7 +96,7 @@
       '</div>' +
       '<div class="noor-ai-body" id="noorAiBody">' + propHtml + body + '</div>' +
       '<div class="noor-ai-composer">' +
-        '<label class="noor-ai-attach" title="إرفاق ملف"><input type="file" id="noorAiFile" hidden>📎</label>' +
+        '<label class="noor-ai-attach" title="ملف نصي: TXT، MD، CSV، JSON، XML، YAML، LOG"><input type="file" id="noorAiFile" accept=".txt,.md,.csv,.json,.xml,.yaml,.yml,.log,text/plain,text/csv,application/json,application/xml" aria-label="إرفاق ملف نصي" hidden>📎</label>' +
         '<textarea id="noorAiInput" class="input noor-ai-input" rows="2" placeholder="اكتب رسالتك… (Ctrl + Enter للإرسال)" aria-label="رسالتك">' + esc(chatState.draft) + '</textarea>' +
         '<button type="button" class="btn" id="noorAiSend">إرسال</button>' +
       '</div>' +
@@ -637,8 +637,23 @@
     if (global.NoorApp && global.NoorApp.openSettings) global.NoorApp.openSettings();
   }
   function toastLocal(msg) {
-    if (global.NoorApp && global.NoorApp.toast) global.NoorApp.toast(msg);
-    else if (global.Noortoast) global.Noortoast(msg);
+    if (global.NoorApp && typeof global.NoorApp.toast === 'function') {
+      global.NoorApp.toast(msg);
+      return;
+    }
+    var node = document.getElementById('noorAiLocalToast');
+    if (!node) {
+      node = document.createElement('div');
+      node.id = 'noorAiLocalToast';
+      node.className = 'noor-ai-local-toast';
+      node.setAttribute('role', 'status');
+      node.setAttribute('aria-live', 'polite');
+      document.body.appendChild(node);
+    }
+    node.textContent = String(msg || '');
+    node.hidden = false;
+    if (node._hideTimer) clearTimeout(node._hideTimer);
+    node._hideTimer = setTimeout(function () { node.hidden = true; }, 5200);
   }
 
   function patchSettings() {
