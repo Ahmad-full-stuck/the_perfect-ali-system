@@ -481,16 +481,39 @@
       var linked = projectsByGoal[String(goal.id)] || [];
       var projectMarkup = linked.length ? linked.map(projectHTML).join('') :
         '<div class="vision-inline-empty">لا توجد مشاريع لهذا الهدف بعد.</div>';
+      var criteria = Array.isArray(goal.criteria) ? goal.criteria : [];
+      var totalCriteria = criteria.length;
+      var doneCriteria = criteria.filter(function (criterion) { return !!criterion.done; }).length;
+      var progress = totalCriteria ? Math.round(doneCriteria / totalCriteria * 100) : 0;
+      var periodNote = goal.period_state === 'before'
+        ? 'يبدأ بعد ' + Math.max(0, goal.period_remaining_days) + ' يوم'
+        : (goal.period_state === 'ended'
+          ? 'انتهت مدة الهدف'
+          : 'انقضى ' + goal.period_elapsed_days + ' من ' + goal.duration_days + ' يوم · متبقٍ ' + goal.period_remaining_days + ' يوم');
+      var criteriaRows = totalCriteria ? criteria.map(function (criterion) {
+        return '<div class="goal-criterion-row' + (criterion.done ? ' is-done' : '') + '">' +
+          '<button type="button" class="task-check goal-criterion-check' + (criterion.done ? ' is-done' : '') + '"' +
+          ' onclick="NoorApp.toggleGoalCriterion(' + jsString(goal.id) + ',' + jsString(criterion.id) + ')"' +
+          ' aria-pressed="' + (criterion.done ? 'true' : 'false') + '" aria-label="' + (criterion.done ? 'إلغاء إنجاز: ' : 'إنجاز: ') + esc(criterion.title) + '"></button>' +
+          '<span class="goal-criterion-text">' + esc(criterion.title) + '</span></div>';
+      }).join('') : '<div class="vision-inline-empty">لم تُضف معايير لهذا الهدف بعد. افتح تعديل الهدف واكتب كل معيار في سطر مستقل.</div>';
+      var criteriaPanel = '<div class="goal-criteria-panel"><div class="goal-criteria-head"><div><strong>معايير الإنجاز</strong>' +
+        '<span>' + (totalCriteria ? doneCriteria + ' من ' + totalCriteria + ' · ' + progress + '%' : 'لم تحدد بعد') + '</span></div>' +
+        '<button class="btn btn-xs btn-ghost" onclick="NoorApp.openGoal(' + jsString(goal.id) + ')">' +
+        (totalCriteria ? 'إدارة المعايير' : '+ إضافة المعايير') + '</button></div>' +
+        (totalCriteria ? '<div class="goal-progress-track" role="progressbar" aria-label="نسبة إنجاز الهدف" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
+          '<span style="width:' + progress + '%"></span></div>' : '') +
+        '<div class="goal-criteria-list">' + criteriaRows + '</div>' +
+        '<div class="goal-period-note">' + esc(periodNote) + ' · إنجازك محسوب من المعايير التي وضعت علامة عليها.</div></div>';
       return '<section class="vision-goal-card" data-goal-card="' + esc(goal.id) + '">' +
         '<div class="vision-goal-head"><div class="vision-goal-copy"><span class="vision-kicker">هدف</span><strong>' + esc(goal.title) + '</strong>' +
         (goal.why ? '<p>' + nl2br(goal.why) + '</p>' : '') + '<div class="vision-goal-meta">' +
         (goal.start_date ? '<span>' + esc(goal.start_date) + ' — ' + esc(goal.end_date) + '</span>' : '') +
-        '<span>' + esc(goal.duration_days) + ' يوم</span><span>' + (goal.schedule_mode === 'duration' ? 'تلقائي' : 'يدوي') + '</span>' +
-        (goal.last_score == null ? '' : '<span>آخر تقييم ' + esc(goal.last_score) + '%</span>') + '</div>' +
-        (goal.measure ? '<div class="vision-goal-measure"><b>معيار الإنجاز</b><span>' + nl2br(goal.measure) + '</span></div>' : '') +
-        '</div><div class="vision-goal-actions"><button class="btn btn-xs btn-ghost" onclick="NoorApp.openGoalEval(' + jsString(goal.id) + ')">تقييم</button>' +
-        '<button class="icon-btn" onclick="NoorApp.openGoal(' + jsString(goal.id) + ')" aria-label="تعديل الهدف">✎</button>' +
+        '<span>' + esc(goal.duration_days) + ' يوم</span><span>' + (goal.schedule_mode === 'duration' ? 'تلقائي' : 'يدوي') + '</span></div>' +
+        '</div><div class="vision-goal-actions">' +
+        '<button class="icon-btn" onclick="NoorApp.openGoal(' + jsString(goal.id) + ')" aria-label="تعديل الهدف ومعاييره">✎</button>' +
         '<button class="icon-btn danger" onclick="NoorApp.archiveGoal(' + jsString(goal.id) + ')" aria-label="أرشفة الهدف">✕</button></div></div>' +
+        criteriaPanel +
         '<div class="vision-goal-projects"><div class="vision-projects-head"><strong>مشاريع هذا الهدف <span>' + linked.length + '</span></strong>' +
         '<button class="btn btn-xs btn-ghost" onclick="NoorApp.openProject(null,' + jsString(goal.id) + ')">+ مشروع</button></div>' +
         projectMarkup + '</div></section>';
@@ -557,13 +580,6 @@
       }).join('') : '<div class="muted">لا توجد حواجز بعد.</div>') + '</div></section>';
 
     html += challengeCard();
-    var evaluations = S.getGoalEvals().slice(0, 10);
-    html += '<section class="card"><div class="card-head"><span class="card-title">تقييمات الأهداف</span><button class="btn btn-sm" onclick="NoorApp.openGoalEval()">+ تقييم</button></div><div class="card-body">' +
-      (evaluations.length ? evaluations.map(function (e) {
-        var goal = goals.find(function (g) { return String(g.id) === String(e.goal_id); });
-        return '<div class="list-row"><div class="main"><strong>' + esc(goal ? goal.title : 'هدف مؤرشف') + '</strong><div class="muted">' +
-          esc(e.date) + (e.notes ? ' — ' + esc(e.notes) : '') + '</div></div><span class="chip chip-ok">' + esc(e.score) + '%</span></div>';
-      }).join('') : '<div class="muted">لا توجد تقييمات بعد.</div>') + '</div></section>';
 
     var restTasks = S.getRestTasks();
     html += '<section class="card"><div class="card-head"><span class="card-title">مهام يوم العطلة</span><button class="btn btn-sm" onclick="NoorApp.openRestTask()">+ مهمة</button></div><div class="card-body">' +
@@ -817,7 +833,7 @@
       '<div class="field"><label for="g-value">القيمة</label><select class="input" id="g-value"><option value="">بدون قيمة</option>' +
         values.map(function (v) { return '<option value="' + esc(v.id) + '"' + (String(selectedValueId) === String(v.id) ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="g-why">لماذا تريد تحقيقه؟</label><textarea class="input" id="g-why" rows="2">' + esc(g ? g.why : '') + '</textarea></div>' +
-      '<div class="field"><label for="g-measure">معايير قياس الإنجاز أو الاختبار النهائي</label><textarea class="input" id="g-measure" rows="3" placeholder="اكتب كل معيار في سطر مستقل، أو صف الاختبار الذي ستقيس به تقدمك عند نهاية المدة.">' + esc(g ? g.measure : '') + '</textarea><p class="muted">تُستخدم هذه المعايير لتقدير مقدار ما حققته من الهدف، وليس لمجرد تحديد إن كان مكتملاً أم لا.</p></div>' +
+      '<div class="field"><label for="g-criteria">معايير إنجاز الهدف</label><textarea class="input" id="g-criteria" rows="5" placeholder="اكتب كل معيار واضح في سطر مستقل\nمثال: إنهاء 8 دروس\nحل 30 تمريناً\nاجتياز اختبار بنسبة 80%">' + esc(g ? (g.criteria || []).map(function (criterion) { return criterion.title; }).join('\n') : '') + '</textarea><p class="muted">اكتب معايير قابلة للتحقق، كل معيار في سطر. ستظهر داخل تفاصيل الهدف كمهام مستقلة، وتعلّم كل معيار عند إنجازه لتُحسب نسبة التقدم تلقائياً.</p></div>' +
       '<div class="field"><label for="g-schedule-mode">طريقة توزيع الهدف</label><select class="input" id="g-schedule-mode">' +
         '<option value="duration"' + (scheduleMode === 'duration' ? ' selected' : '') + '>تحديد مدة — يوزعها رِباط تلقائياً</option>' +
         '<option value="range"' + (scheduleMode === 'range' ? ' selected' : '') + '>تحديد المدى الزمني بنفسي</option>' +
@@ -840,7 +856,7 @@
       title: title,
       value_id: $('#g-value').value || null,
       why: $('#g-why').value.trim(),
-      measure: $('#g-measure').value.trim(),
+      criteria: $('#g-criteria').value,
       schedule_mode: scheduleMode
     };
     if (scheduleMode === 'duration') {
@@ -964,79 +980,6 @@
         S.archiveChallenge(id);
         if (state.page === 'vision') renderVision(); else renderToday();
       });
-    });
-  }
-
-  function goalEvaluationContext(goalId, goals) {
-    var goal = goals.find(function (item) { return String(item.id) === String(goalId); });
-    var context = $('#e-goal-context');
-    if (!context) return goal || null;
-    if (!goal) {
-      context.innerHTML = '<p class="muted">اختر هدفاً لعرض معاييره.</p>';
-      return null;
-    }
-    context.innerHTML = '<strong>معايير الهدف</strong>' +
-      '<div>' + (goal.measure ? nl2br(goal.measure) : '<span class="muted">لم تُحدد معايير بعد. يمكنك إضافتها من تعديل الهدف.</span>') + '</div>' +
-      '<small>الفترة المحددة: ' + esc(goal.start_date) + ' — ' + esc(goal.end_date) + ' · ' + esc(goal.duration_days) + ' يوم</small>';
-    return goal;
-  }
-  function openAgentEditorModal(id, agent, modelOptions, toolsHtml, delegateOptions) {
-    openModal('تخصيص المساعد — ' + esc(agent.name),
-      '<div class="field"><label>اسم المساعد</label><input class="input" id="agent-edit-name" value="' + esc(agent.name) + '"></div>' +
-      '<div class="field"><label>الوصف والاختصاص</label><textarea class="input" id="agent-edit-desc" rows="3">' + esc(agent.desc || '') + '</textarea></div>' +
-      '<div class="field"><label>التعليمات الخاصة</label><textarea class="input" id="agent-edit-prompt" rows="5">' + esc(agent.prompt || '') + '</textarea><p class="muted">اتركه فارغاً لاستخدام التعليمات الأساسية للمساعد.</p></div>' +
-      '<div class="field"><label>النموذج</label><select class="input" id="agent-edit-model">' + modelOptions + '</select></div>' +
-      '<div class="field"><label>مصادر القراءة المتاحة</label><div class="noor-agent-tools">' + toolsHtml + '</div></div>' +
-      '<div class="field"><label>الاستعانة بمساعد آخر</label><select class="input" id="agent-edit-delegate">' + delegateOptions + '</select></div>' +
-      '<div class="modal-actions"><button class="btn" id="agent-edit-save">حفظ التخصيص</button><button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
-    $('#agent-edit-save').addEventListener('click', function () {
-      var selectedTools = Array.prototype.slice.call(document.querySelectorAll('[data-agent-tool]'))
-        .filter(function (input) { return input.checked; })
-        .map(function (input) { return global.NoorAI.TOOLS[Number(input.dataset.agentTool)]; });
-      var result = global.NoorAI.setAgentProfile(id, {
-        name: $('#agent-edit-name').value, desc: $('#agent-edit-desc').value,
-        prompt: $('#agent-edit-prompt').value, model: $('#agent-edit-model').value,
-        tools: selectedTools.length ? selectedTools : global.NoorAI.TOOLS.slice(),
-        delegate: $('#agent-edit-delegate').value
-      });
-      if (!result || !result.ok) return toast(result && result.reason ? result.reason : 'تعذر حفظ التخصيص', 'bad');
-      closeModal();
-      if (state.page === 'assistants') renderAssistants();
-      toast('تم حفظ تخصيص المساعد');
-    });
-  }
-
-  function openGoalEval(goalId) {
-    var goals = S.getGoals();
-    if (!goals.length) return toast('أضف هدفًا أولًا', 'bad');
-    var selected = goals.find(function (goal) { return String(goal.id) === String(goalId || ''); }) || goals[0];
-    openModal('تقييم مدى تحقيق الهدف',
-      '<div class="field"><label for="e-goal">الهدف</label><select class="input" id="e-goal">' +
-        goals.map(function (g) { return '<option value="' + esc(g.id) + '"' + (String(g.id) === String(selected.id) ? ' selected' : '') + '>' + esc(g.title) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="goal-eval-context" id="e-goal-context" aria-live="polite"></div>' +
-      '<div class="grid grid-2"><div class="field"><label for="e-score">نسبة ما تحقق (%)</label><input class="input" type="number" min="0" max="100" step="1" id="e-score" value="" placeholder="0 إلى 100" required></div>' +
-      '<div class="field"><label for="e-date">تاريخ التقييم</label><input class="input" type="date" id="e-date" value="' + esc(selected.end_date || S.todayStr()) + '" required></div></div>' +
-      '<p class="muted">استخدم معايير الهدف والاختبار النهائي لتقدير درجة ما تحقق، لا لتحديد نجاحه أو فشله فقط.</p>' +
-      '<div class="field"><label for="e-notes">ملاحظات التقييم</label><textarea class="input" id="e-notes" rows="3" placeholder="ما الذي تحقق فعلياً؟ وما الذي بقي؟"></textarea></div>' +
-      '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveGoalEval()">حفظ التقييم</button><button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
-    goalEvaluationContext(selected.id, goals);
-    $('#e-goal').addEventListener('change', function () {
-      var goal = goalEvaluationContext(this.value, goals);
-      if (goal) $('#e-date').value = goal.end_date || S.todayStr();
-    });
-  }
-  function saveGoalEval() {
-    var scoreText = $('#e-score').value.trim();
-    var date = $('#e-date').value;
-    if (scoreText === '' || !Number.isFinite(Number(scoreText)) || Number(scoreText) < 0 || Number(scoreText) > 100) {
-      return toast('أدخل نسبة صحيحة بين 0 و100', 'bad');
-    }
-    if (!date) return toast('حدد تاريخ التقييم', 'bad');
-    tryFn(function () {
-      S.addGoalEval({ goal_id: $('#e-goal').value, score: Number(scoreText), date: date, notes: $('#e-notes').value.trim() });
-      closeModal();
-      if (state.page === 'stats') renderStats(); else renderVision();
-      toast('تم حفظ التقييم');
     });
   }
 
@@ -3086,8 +3029,13 @@
       tryFn(function () { S.distributeValueGoals(id); renderVision(); toast('تم توزيع أهداف القيمة'); });
     },
     openAgentEditorModal: openAgentEditorModal,
-    openGoalEval: openGoalEval, saveGoalEval: saveGoalEval,
-    openHabit: openHabit, saveHabit: saveHabit, archiveHabit: archiveHabit,
+    toggleGoalCriterion: function (goalId, criterionId) {
+      tryFn(function () {
+        S.toggleGoalCriterion(goalId, criterionId);
+        renderVision();
+      });
+    },
+    openHabit: saveHabit: saveHabit, archiveHabit: archiveHabit,
     openBarrierHost: openBarrierHost, saveBarrierHost: saveBarrierHost,
     openBarrierTask: openBarrierTask, saveBarrierTask: saveBarrierTask,
     useBarrierTask: useBarrierTask, resetBarrierTask: resetBarrierTask,
