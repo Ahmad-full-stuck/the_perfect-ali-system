@@ -1,7 +1,7 @@
 /* Serve one verified immutable source revision. Pinning avoids stale/mixed branch
    responses while GitHub's raw-content edge caches propagate updates. */
 const STATIC_ORIGIN = 'https://raw.githubusercontent.com';
-const STATIC_BASE = '/Ahmad-full-stuck/the_perfect-ali-system/65d5e26fb1717f8a2c04c404ea355e919aed2dff';
+const STATIC_BASE = '/Ahmad-full-stuck/the_perfect-ali-system/7feb5c89cde909f3b4f54142cafca237a0c212a1';
 const VAULT_ORIGIN = 'https://noor-secure.eva-store.workers.dev';
 
 const FREE_MODELS = [
