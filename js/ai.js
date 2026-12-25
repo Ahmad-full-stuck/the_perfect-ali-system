@@ -598,8 +598,8 @@
     if (patch.tools != null) a.tools = Array.isArray(patch.tools) ? patch.tools : TOOLS.slice();
     if (patch.delegate != null && DELEGATE_POLICIES[patch.delegate]) a.delegate = patch.delegate;
     if (patch.model != null) {
-      var free = MODEL_REGISTRY.some(function (m) { return m.id === patch.model; });
-      a.model = free ? patch.model : 'auto'; /* نموذج غير مسجل = تلقائي، لا مفاجآت */
+      var selectedModel = MODEL_REGISTRY.find(function (m) { return m.id === patch.model; });
+      a.model = selectedModel && (selectedModel.free || c.paidApproved) ? selectedModel.id : 'auto';
     }
     lsSet(K.config, c);
     logActivity({ agent: id, action: 'تعديل تخصيص المساعد', status: 'config' });
