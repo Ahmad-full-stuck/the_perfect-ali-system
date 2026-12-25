@@ -251,7 +251,7 @@
   /* ---------------- بوابة الموافقة قبل أي تغيير في البيانات ---------------- */
   var PERMISSIONS = {
     addTask: 1, updateTask: 1, toggleTask: 1,
-    addGoal: 1, updateGoal: 1, addValue: 1, updateValue: 1,
+    addGoal: 1, updateGoal: 1, addValue: 1, updateValue: 1, toggleGoalCriterion: 1,
     addProject: 1, updateProject: 1, addProjectTask: 1, toggleProjectTask: 1,
     addExperience: 1, addJournal: 1, addHabit: 1, addLibrary: 1
   };
@@ -268,6 +268,8 @@
       updateTask: ['title','desc','date','project_id','subs','subs_mode','subs_source','optional_subs'],
       addGoal: ['title','value_id','why','criteria','measure','schedule_mode','duration_days','start_date','end_date','week','weeks','duration'],
       updateGoal: ['title','value_id','why','criteria','measure','schedule_mode','duration_days','start_date','end_date','week','weeks','duration'],
+      addValue: ['name','notes','start_date','duration_days'],
+      updateValue: ['name','notes','start_date','duration_days'],
       addProject: ['name','type','goal_id','notes','color','link','summary','subjects','author','rating','cover','file','file_name','video_url','duration','days','start_date','flow','library_ids','focused'],
       updateProject: ['name','type','goal_id','notes','color','link','summary','subjects','author','rating','cover','file','file_name','video_url','duration','days','start_date','flow','library_ids','focused','active'],
       addProjectTask: ['title','desc','days','times','repeat_required','mode','subtasks','subtasks_mode','subtasks_required','hours'],
@@ -276,9 +278,9 @@
       addLibrary: ['title','kind','tags','notes','link','author','rating','summary','cover','file','file_name','video_url','project_ids'],
       addExperience: ['title','body','category','goal_id','tags']
     };
-    var objectPermissions = ['addTask','updateTask','addGoal','updateGoal','addProject','updateProject','addProjectTask','addJournal','addHabit','addLibrary','addExperience'];
+    var objectPermissions = ['addTask','updateTask','addGoal','updateGoal','addValue','updateValue','addProject','updateProject','addProjectTask','addJournal','addHabit','addLibrary','addExperience'];
     if (objectPermissions.indexOf(permission) >= 0) {
-      var objectIndex = permission === 'addProjectTask' ? 1 : (permission === 'updateTask' || permission === 'updateGoal' || permission === 'updateProject' ? 1 : 0);
+      var objectIndex = permission === 'addProjectTask' ? 1 : (permission === 'updateTask' || permission === 'updateGoal' || permission === 'updateValue' || permission === 'updateProject' ? 1 : 0);
       var payload = args[objectIndex];
       if (!plain(payload)) return { ok: false, reason: 'بيانات العملية يجب أن تكون كائناً صالحاً' };
       var allowed = fields[permission] || [];
@@ -286,9 +288,9 @@
       Object.keys(payload).forEach(function (key) {
         if (allowed.indexOf(key) >= 0 && payload[key] !== undefined) clean[key] = payload[key];
       });
-      var isUpdate = permission === 'updateTask' || permission === 'updateGoal' || permission === 'updateProject';
-      var requiredTitle = permission === 'addProject' || permission === 'updateProject' ? 'name' : 'title';
-      if (permission === 'updateTask' || permission === 'updateGoal' || permission === 'updateProject') {
+      var isUpdate = permission === 'updateTask' || permission === 'updateGoal' || permission === 'updateValue' || permission === 'updateProject';
+      var requiredTitle = permission === 'addProject' || permission === 'updateProject' || permission === 'addValue' || permission === 'updateValue' ? 'name' : 'title';
+      if (permission === 'updateTask' || permission === 'updateGoal' || permission === 'updateValue' || permission === 'updateProject') {
         if (!id(args[0])) return { ok: false, reason: 'معرّف السجل المراد تعديله غير صالح' };
         if (!Object.keys(clean).length) return { ok: false, reason: 'لم تحدد حقلاً صالحاً لتعديله' };
       } else if (permission === 'addJournal') {
@@ -309,8 +311,8 @@
       if (args.length !== 2 || !id(args[0]) || typeof args[1] !== 'boolean') return { ok: false, reason: 'بيانات إتمام المهمة غير صالحة' };
     } else if (permission === 'toggleProjectTask') {
       if (args.length !== 1 || !id(args[0])) return { ok: false, reason: 'معرّف مهمة المشروع غير صالح' };
-    } else if (permission === 'updateValue' || permission === 'updateGoal' || permission === 'updateTask' || permission === 'updateProject') {
-      if (!id(args[0])) return { ok: false, reason: 'معرّف السجل غير صالح' };
+    } else if (permission === 'toggleGoalCriterion') {
+      if (args.length !== 2 || !id(args[0]) || !id(args[1])) return { ok: false, reason: 'معرّفا الهدف والمعيار غير صالحين' };
     } else if (permission === 'addProjectTask') {
       if (!id(args[0])) return { ok: false, reason: 'معرّف المشروع غير صالح' };
     }
@@ -498,9 +500,12 @@
       ['propose_add_task','اقتراح إضافة مهمة يومية. لن تُضاف إلا بعد موافقتك على بطاقة التغيير.',{title:{type:'string'},desc:{type:'string'},date:{type:'string',description:'YYYY-MM-DD; اختياري'},project_id:{type:'string'}},['title']],
       ['propose_update_task','اقتراح تعديل مهمة يومية موجودة.',{task_id:{type:'string'},title:{type:'string'},desc:{type:'string'},date:{type:'string'}},['task_id']],
       ['propose_complete_task','اقتراح تسجيل إتمام مهمة يومية. يتحقق النظام من الخطوات الفرعية والتكرار.',{task_id:{type:'string'}},['task_id']],
-      ['propose_add_goal','اقتراح إنشاء هدف ومعاييره ومدته.',{title:{type:'string'},why:{type:'string'},criteria:{type:'array',items:{type:'string'}},start_date:{type:'string'},end_date:{type:'string'},duration_days:{type:'integer',minimum:1},schedule_mode:{type:'string',enum:['duration','range']},value_id:{type:'string'}},['title']],
+      ['propose_add_value','اقتراح إضافة قيمة عليا مع ملاحظاتها ومدتها.',{name:{type:'string'},notes:{type:'string'},start_date:{type:'string'},duration_days:{type:'integer',minimum:1}},['name']],
+      ['propose_add_goal','اقتراح إنشاء هدف ومعاييره ومدته وربطه بقيمة موجودة اختيارياً.',{title:{type:'string'},why:{type:'string'},criteria:{type:'array',items:{type:'string'}},start_date:{type:'string'},end_date:{type:'string'},duration_days:{type:'integer',minimum:1},schedule_mode:{type:'string',enum:['duration','range']},value_id:{type:'string'}},['title']],
       ['propose_update_goal','اقتراح تعديل هدف موجود.',{goal_id:{type:'string'},title:{type:'string'},why:{type:'string'},criteria:{type:'array',items:{type:'string'}},duration_days:{type:'integer',minimum:1}},['goal_id']],
+      ['propose_toggle_goal_criterion','اقتراح تسجيل إنجاز معيار محدد داخل هدف.',{goal_id:{type:'string'},criterion_id:{type:'string'}},['goal_id','criterion_id']],
       ['propose_add_project','اقتراح إنشاء مشروع وربطه بهدف اختياري.',{name:{type:'string'},type:{type:'string'},goal_id:{type:'string'},notes:{type:'string'},start_date:{type:'string'},duration:{type:'integer',minimum:1}},['name']],
+      ['propose_update_project','اقتراح تحديث مشروع موجود.',{project_id:{type:'string'},name:{type:'string'},type:{type:'string'},goal_id:{type:'string'},notes:{type:'string'},start_date:{type:'string'},duration:{type:'integer',minimum:1},active:{type:'boolean'}},['project_id']],
       ['propose_add_project_task','اقتراح إضافة مهمة إلى مشروع قائم.',{project_id:{type:'string'},title:{type:'string'},desc:{type:'string'},times:{type:'integer',minimum:1,maximum:100}},['project_id','title']],
       ['propose_complete_project_task','اقتراح تسجيل تنفيذ واحد لمهمة مشروع.',{project_task_id:{type:'string'}},['project_task_id']],
       ['propose_add_journal_entry','اقتراح إضافة تدوينة أو فكرة أو معرفة.',{title:{type:'string'},body:{type:'string'},type:{type:'string',enum:['يومية','مشاعر','قرار','فكرة','معرفة']},space:{type:'string',enum:['وعي ذاتي','تجميع معرفة','مشاريع']},date:{type:'string'},mood:{type:'string'},tags:{type:'string'}},['body']],
@@ -550,7 +555,8 @@
       var goals = typeof S.getGoals === 'function' ? S.getGoals() : [];
       var projects = typeof S.getProjects === 'function' ? S.getProjects() : [];
       return clipped({
-        goals:goals.slice(0,Math.min(30,limit)).map(function(g){return {id:g.id,title:g.title,why:g.why,start_date:g.start_date,end_date:g.end_date,duration_days:g.duration_days,criteria:g.criteria,criteria_done:g.criteria_done,criteria_total:g.criteria_total,progress_pct:g.progress_pct};}),
+        values:(typeof S.getValues==='function'?S.getValues():[]).slice(0,Math.min(30,limit)).map(function(v){return {id:v.id,name:v.name,notes:v.notes,start_date:v.start_date,duration_days:v.duration_days};}),
+        goals:goals.slice(0,Math.min(30,limit)).map(function(g){return {id:g.id,title:g.title,why:g.why,value_id:g.value_id,value_name:g.value_name,start_date:g.start_date,end_date:g.end_date,duration_days:g.duration_days,criteria:g.criteria,criteria_done:g.criteria_done,criteria_total:g.criteria_total,progress_pct:g.progress_pct};}),
         projects:projects.slice(0,Math.min(30,limit)).map(function(p){return {id:p.id,name:p.name,type:p.type,goal_id:p.goal_id,goal_title:p.goal_title,tasks:(p.tasks||[]).slice(0,30).map(function(t){return {id:t.id,title:t.title,desc:t.desc,done_count:t.done_count,times:t.times,completed:!!t.completed_at};})};})
       },11000);
     }
@@ -590,12 +596,24 @@
         if(!taskRecord || taskRecord.archived_at) return {ok:false,reason:'المهمة غير موجودة أو مؤرشفة؛ لا يمكن اقتراح إتمام سجل غير معروف.'};
         if(taskRecord.done) return {ok:true,already_done:true};
         label='إتمام المهمة: '+String(taskRecord.title||args.task_id); break;
+      case 'propose_add_value':
+        permission='addValue'; callArgs=[{name:args.name,notes:args.notes||'',start_date:args.start_date,duration_days:args.duration_days}]; label='إضافة قيمة: '+args.name; break;
       case 'propose_add_goal':
         permission='addGoal'; callArgs=[{title:args.title,why:args.why||'',criteria:Array.isArray(args.criteria)?args.criteria:[],start_date:args.start_date,end_date:args.end_date,duration_days:args.duration_days,schedule_mode:args.schedule_mode||'duration',value_id:args.value_id||null}]; label='إضافة هدف: '+args.title; break;
       case 'propose_update_goal':
         permission='updateGoal'; callArgs=[args.goal_id,{title:args.title,why:args.why,criteria:args.criteria,duration_days:args.duration_days}]; label='تعديل هدف'; break;
+      case 'propose_toggle_goal_criterion':
+        permission='toggleGoalCriterion'; callArgs=[args.goal_id,args.criterion_id];
+        var goalRows=global.NoorStore && global.NoorStore.getGoals ? global.NoorStore.getGoals() : [];
+        var ownerGoal=goalRows.find(function(g){return String(g.id)===String(args.goal_id);});
+        var criterion=ownerGoal && (ownerGoal.criteria||[]).find(function(c){return String(c.id)===String(args.criterion_id);});
+        if(!criterion) return {ok:false,reason:'لم أجد هذا المعيار داخل الهدف المحدد؛ اقرأ الأهداف أولاً.'};
+        if(criterion.done) return {ok:true,already_done:true};
+        label='إنجاز معيار «'+criterion.title+'» في هدف «'+ownerGoal.title+'»'; break;
       case 'propose_add_project':
         permission='addProject'; callArgs=[{name:args.name,type:args.type||'عام',goal_id:args.goal_id||null,notes:args.notes||'',start_date:args.start_date,duration:args.duration}]; label='إنشاء مشروع: '+args.name; break;
+      case 'propose_update_project':
+        permission='updateProject'; callArgs=[args.project_id,{name:args.name,type:args.type,goal_id:args.goal_id,notes:args.notes,start_date:args.start_date,duration:args.duration,active:args.active}]; label='تحديث مشروع'; break;
       case 'propose_add_project_task':
         permission='addProjectTask'; callArgs=[args.project_id,{title:args.title,desc:args.desc||'',times:args.times||1}]; label='إضافة مهمة مشروع: '+args.title; break;
       case 'propose_complete_project_task':
