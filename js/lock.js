@@ -74,7 +74,7 @@
        من ترك مساحة العمل خلف شاشة "جارٍ التحميل…" بلا تفسير. */
     await loadScript('js/store.js?v=32');
     if (!global.NoorStore) throw new Error('تم تحميل الملف دون تهيئة مخزن رِباط.');
-    await loadScript('js/app.js?v=44');
+    await loadScript('js/app.js?v=45');
     if (!global.NoorApp) throw new Error('لم تكتمل تهيئة واجهة رِباط.');
     global.NOOR_APP_READY = true;
     state.booted = true;
