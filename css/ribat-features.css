@@ -36,3 +36,87 @@
 
 /* ===== حالة الخط في الإعدادات ===== */
 .noor-ai-font-bad { color: var(--red, #c0392b); }
+
+
+/* ===== معايير الهدف: قائمة إنجاز مرتبطة بكل هدف ===== */
+.goal-criteria-panel {
+  min-width: 0;
+  margin-block: 14px;
+  padding: 12px;
+  border: 1px solid var(--border-light);
+  background: var(--surface-2);
+}
+.goal-criteria-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-block-end: 10px;
+}
+.goal-criteria-head > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.goal-criteria-head strong { color: var(--ink); font-size: var(--fs-sm); }
+.goal-criteria-head > div > span { color: var(--ink-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.goal-progress-track {
+  height: 6px;
+  overflow: hidden;
+  margin-block-end: 8px;
+  background: var(--border-light);
+  direction: ltr;
+}
+.goal-progress-track > span {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  transition: width .18s ease;
+}
+.goal-criteria-list { display: flex; flex-direction: column; min-width: 0; }
+.goal-criterion-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--border-light);
+}
+.goal-criterion-row:last-child { border-bottom: 0; }
+.goal-criterion-check.task-check {
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  font-size: var(--fs-sm);
+}
+.goal-criterion-check.is-done {
+  color: var(--white);
+  background: var(--green);
+  border-color: var(--green);
+}
+.goal-criterion-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.goal-criterion-row.is-done .goal-criterion-text {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.goal-period-note {
+  margin-block-start: 8px;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+@media (max-width: 640px) {
+  .goal-criteria-panel { padding: 10px; }
+  .goal-criteria-head { align-items: flex-start; }
+  .goal-criteria-head .btn { flex: 0 0 auto; }
+  .goal-criterion-row { gap: 8px; }
+}
