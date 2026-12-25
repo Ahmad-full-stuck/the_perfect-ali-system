@@ -126,6 +126,7 @@
     var bodyEl = $('#noorAiBody', el);
     if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
     bindProposalCards(el);
+    renderAttachments();
   }
 
   var attached = [];
