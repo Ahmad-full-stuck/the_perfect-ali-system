@@ -345,7 +345,7 @@
   };
 
   function apiAvailable() {
-    if (global.NOOR_CLOUD_MODE) return false;
+    if (global.NOOR_CLOUD_MODE || global.NOOR_SYNC_DISABLED) return false;
     return typeof global.fetch === 'function' && global.location && /^https?:$/.test(global.location.protocol || '');
   }
   function hasUserData() {
