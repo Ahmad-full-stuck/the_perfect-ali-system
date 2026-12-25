@@ -3,8 +3,8 @@
    --------------------------------------------------------------------------
    مبادئ ثابتة (لا تُخترَق بتعديل أي موجّه):
    1) لا كتابة في قاعدة البيانات قبل موافقة صريحة (بوابة الموافقة).
-   2) المفتاح يُدخله المستخدم في الإعدادات ويُرسل إلى الخادم فقط — لا يُخزَّن
-      في المتصفح ولا في المفاتيح المحلية ولا في GitHub ولا في السجلات.
+   2) لكل مساعد مفتاح مزود مستقل؛ يُدخل محلياً في ذاكرة الجلسة ويُرسل مباشرة إلى
+      مزود النموذج عند الاستخدام، ولا يُحفظ في تخزين المتصفح أو يُرسل إلى خادم رِباط.
    3) لا نموذج مدفوع دون موافقة صريحة؛ السجل المجاني فقط افتراضياً.
    4) لا اختراع في الأحاديث أو الآيات أو أقوال السلف — لكل نص مصدر موثّق.
    5) حافظ لا يحذف الأصول أبداً؛ التلخيص إضافة لا استبدال.
@@ -98,6 +98,21 @@
   };
 
   /* بروتوكولات العمل التخصصية — تضبط وظيفة كل مساعد وخطواته وحدوده. */
+  var AGENT_READ_GROUPS = {
+    daleel: [],
+    amin: ['المهام واليوميات','الأهداف والمشاريع','المكتبة والتجارب'],
+    sadeed: [],
+    mubin: ['المهام واليوميات','المكتبة والتجارب'],
+    azm: ['المهام واليوميات','الأهداف والمشاريع'],
+    baseer: ['المهام واليوميات','الأهداف والمشاريع','الإحصائيات والمراجعات'],
+    nasih: ['المهام واليوميات','الأهداف والمشاريع','الإحصائيات والمراجعات'],
+    rasekh: ['المكتبة والتجارب'],
+    bayan: [],
+    mupayyan: [],
+    hafiz: ['المهام واليوميات','الأهداف والمشاريع','المكتبة والتجارب'],
+    mummahhis: ['المهام واليوميات','الأهداف والمشاريع','المكتبة والتجارب','الإحصائيات والمراجعات']
+  };
+
   var AGENT_PROPOSAL_TOOLS = {
     /* الصلاحيات الكتابية محددة حسب المهمة؛ القراءة تخضع لموافقة مشاركة البيانات. */
     daleel: [],
@@ -529,13 +544,14 @@
 
   /* ---------------- أدوات رِباط: قراءة فعلية + مقترحات كتابة بموافقة ---------------- */
   function getReadToolNames(agentId) {
-    var a = getAgent(agentId), c = cfg(), tools = a.tools || TOOLS;
-    if (!c.dataContextApproved) return [];
-    var names = [];
-    if (tools.indexOf(TOOLS[0]) >= 0) names.push('read_tasks', 'read_journal');
-    if (tools.indexOf(TOOLS[1]) >= 0) names.push('read_goals_projects');
-    if (tools.indexOf(TOOLS[2]) >= 0) names.push('read_library_experiences');
-    if (tools.indexOf(TOOLS[3]) >= 0) names.push('read_progress_summary');
+    var a=getAgent(agentId),c=cfg(),tools=a.tools||TOOLS;
+    if(!c.dataContextApproved) return [];
+    var roleGroups=AGENT_READ_GROUPS[agentId]||[];
+    var names=[];
+    if(roleGroups.indexOf(TOOLS[0])>=0&&tools.indexOf(TOOLS[0])>=0) names.push('read_tasks','read_journal');
+    if(roleGroups.indexOf(TOOLS[1])>=0&&tools.indexOf(TOOLS[1])>=0) names.push('read_goals_projects');
+    if(roleGroups.indexOf(TOOLS[2])>=0&&tools.indexOf(TOOLS[2])>=0) names.push('read_library_experiences');
+    if(roleGroups.indexOf(TOOLS[3])>=0&&tools.indexOf(TOOLS[3])>=0) names.push('read_progress_summary');
     return names;
   }
 
@@ -567,7 +583,7 @@
     var profile=getAgent(agentId);
     if(profile.delegate==='auto'&&depth<cfg().delegationMaxDepth){
       var specialists=Object.keys(AGENTS).filter(function(id){return id!=='daleel'&&id!==agentId&&getAgent(id).enabled;});
-      if(specialists.length) definitions.push(['delegate_to_agent','تفويض جزء محدد إلى مساعد متخصص آخر عند الحاجة إلى اختصاص مختلف.',
+      if(specialists.length) definitions.push(['delegate_to_agent','فوّض المهمة الجزئية إلى المساعد الأنسب حسب هذا الدليل: '+specialists.map(function(id){var x=getAgent(id);return x.name+' ['+id+']: '+x.desc;}).join(' | '),
         {agent_id:{type:'string',enum:specialists},task:{type:'string',minLength:3,maxLength:6000}},['agent_id','task']]);
     }
     var readSet = Object.create(null);
@@ -753,6 +769,11 @@
     var ctx=c.dataContextApproved ? memoryContext(agentId) : '';
     if(ctx) system+='\\n\\nسياق من ذاكرتك:\\n'+ctx;
     if(depth>0) system+='\\nأنت الآن تُفوَّض من مساعد آخر (عمق '+depth+'). نفّذ الجزء الموكّل إليك وأعد نتيجة واضحة قابلة للدمج، ولا تعاود المهمة إلى المساعد الذي أرسلك ولا تُنشئ حلقات تفويض.';
+    if(agentId==='daleel'){
+      var directory=Object.keys(AGENTS).filter(function(id){return id!=='daleel'&&getAgent(id).enabled;})
+        .map(function(id){var x=getAgent(id);return x.name+' ['+id+']: '+x.desc;});
+      system+='\\n\\nدليل اختصاصات المساعدين المفعّلين (اختر منهم فقط عند التفويض):\\n- '+directory.join('\\n- ');
+    }
     var specialistTask = AGENT_PROTOCOLS[agentId];
     if (specialistTask) system += '\\n\\nمهمتك التشغيلية التخصصية: ' + specialistTask;
     return system;
@@ -813,11 +834,15 @@
     });
   }
 
-  function delegate(fromAgent, toAgent, task, depth) {
-    depth=depth||1;
-    if(!AGENTS[toAgent]) return Promise.resolve({ok:false,reason:'مساعد غير معروف'});
-    logActivity({agent:fromAgent,action:'تفويض إلى '+AGENTS[toAgent].name,status:'delegate',detail:'عمق '+depth});
-    return chat(toAgent,'[تفويض من '+(AGENTS[fromAgent]||{}).name+'] '+task,{depth:depth});
+  function delegate(fromAgent,toAgent,task,depth) {
+    depth=Math.max(1,Number(depth)||1);
+    if(!AGENTS[fromAgent]||!AGENTS[toAgent]) return Promise.resolve({ok:false,reason:'مساعد غير معروف'});
+    if(fromAgent===toAgent||toAgent==='daleel') return Promise.resolve({ok:false,reason:'لا يمكن التفويض إلى المساعد نفسه أو إلى الدليل.'});
+    if(getAgent(fromAgent).delegate!=='auto') return Promise.resolve({ok:false,reason:'سياسة هذا المساعد لا تسمح بالتفويض التلقائي.'});
+    if(depth>cfg().delegationMaxDepth) return Promise.resolve({ok:false,reason:'تجاوز حد التفويض المسموح.'});
+    if(!getAgent(toAgent).enabled) return Promise.resolve({ok:false,reason:'المساعد المطلوب متوقف حالياً.'});
+    logActivity({agent:fromAgent,action:'تفويض إلى '+getAgent(toAgent).name,status:'delegate',detail:'عمق '+depth});
+    return chat(toAgent,'[تفويض من '+getAgent(fromAgent).name+'] '+String(task||''),{depth:depth,ancestry:[fromAgent],fromAgent:fromAgent});
   }
 
   /* ---------------- مُمَحِص: مراجعة جوهرية بمعايير قابلة للتعديل ---------------- */
@@ -991,7 +1016,7 @@
 
   global.NoorAI = {
     STAGES: STAGES, NARR_CATS: NARR_CATS, MODEL_REGISTRY: MODEL_REGISTRY, AGENTS: AGENTS,
-    AGENT_PROPOSAL_TOOLS: AGENT_PROPOSAL_TOOLS,
+    AGENT_READ_GROUPS: AGENT_READ_GROUPS, AGENT_PROPOSAL_TOOLS: AGENT_PROPOSAL_TOOLS,
     config: cfg, saveConfig: saveCfg,
     getAgent: getAgent, setAgentPrompt: setAgentPrompt, setAgentProfile: setAgentProfile, setAgentEnabled: setAgentEnabled,
     TOOLS: TOOLS, DELEGATE_POLICIES: DELEGATE_POLICIES,
@@ -1003,7 +1028,7 @@
     logActivity: logActivity, getActivity: getActivity,
     reviewConfig: reviewConfig, setReviewConfig: setReviewConfig, runReview: runReview,
     getNarrations: getNarrations, addNarration: addNarration, verifyNarration: verifyNarration,
-    serverStatus: serverStatus, sendKeyToServer: sendKeyToServer, callLLM: callLLM,
+    serverStatus: serverStatus, callLLM: callLLM,
     setAgentKey: setAgentKey, clearAgentKey: clearAgentKey, hasAgentKey: hasAgentKey,
     refreshAdvice: refreshAdvice, adviceState: adviceState,
     activeModel: activeModel, apiUrl: apiUrl,
