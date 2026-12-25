@@ -3012,9 +3012,24 @@
         : (ok ? 'البيانات محفوظة في قاعدة البيانات' : 'قاعدة البيانات غير متاحة؛ البيانات محفوظة محلياً');
     });
     var started = false;
-    function start() { if (started) return; started = true; go('today'); }
-    if (S.ready && typeof S.ready.then === 'function') S.ready.then(start, start);
-    else start();
+    function start() {
+      if (started) return;
+      started = true;
+      /* لا تجعل واجهة النظام رهينة استجابة الشبكة؛ البيانات المحلية حُمّلت بالفعل
+         في store.js، لذلك اعرض التطبيق فوراً ثم حدّث الصفحة عند اكتمال المزامنة إن عادت. */
+      go('today');
+    }
+    start();
+    if (S.ready && typeof S.ready.then === 'function') {
+      S.ready.then(function () {
+        if (!started) return start();
+        var currentPage = state.page || 'today';
+        go(currentPage);
+        updateTop();
+      }, function () {
+        if (!started) start();
+      });
+    }
   }
 
   global.NoorApp = {
