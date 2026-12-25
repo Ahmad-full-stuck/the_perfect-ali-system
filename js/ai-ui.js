@@ -75,7 +75,7 @@
     var proposals = AI.getProposals('pending');
     var body = msgs.length ? msgs.map(function (m) {
       return '<div class="noor-ai-msg ' + (m.role === 'user' ? 'from-user' : 'from-agent') + '">' +
-        '<div class="noor-ai-msg-meta">' + (m.role === 'user' ? 'أنت' : esc(chatState.agent === 'auto' ? 'المساعد' : AI.getAgent(chatState.agent).name)) +
+        '<div class="noor-ai-msg-meta">' + (m.role === 'user' ? 'أنت' : esc(AI.getAgent(agentId).name)) +
         (m.model ? ' · ' + esc(m.model) : '') + '</div>' +
         '<div class="noor-ai-msg-text">' + esc(m.content) + '</div></div>';
     }).join('') :
@@ -440,7 +440,7 @@
         '<div class="field"><label>أدوات القراءة المتاحة</label><div class="noor-ai-tools">' + toolsHtml + '</div></div>' +
         '<div class="field"><label>مفتاح OpenRouter الخاص بهذا المساعد</label>' +
         '<input type="password" class="input" id="ai-key-' + id + '" autocomplete="off" spellcheck="false" placeholder="sk-or-… (اتركه فارغاً إن كان محفوظاً)">' +
-        '<small class="muted" id="ai-key-status-' + id + '" data-agent-key-status="' + id + '">يُحفظ مشفّراً على هذا الجهاز ولا يُرسل إلى خادم رِباط.</small>' +
+        '<small class="muted" id="ai-key-status-' + id + '" data-agent-key-status="' + id + '">يبقى في ذاكرة الجلسة فقط، ولا يُحفظ في تخزين المتصفح أو يُرسل إلى خادم رِباط.</small>' +
         '<button type="button" class="btn btn-xs btn-ghost" data-clear-agent-key="' + id + '">حذف مفتاح هذا المساعد</button></div>' +
         '<div class="field"><label>متى يستعين بمساعد آخر</label><select class="input" id="ai-del-' + id + '">' + delOpts + '</select></div>' +
         '<button type="button" class="btn btn-sm" data-save-agent="' + id + '">حفظ تخصيص المساعد</button></details>';
@@ -455,7 +455,7 @@
 
     return '<div class="noor-ai-settings">' +
       '<h3 class="noor-ai-set-title">الذكاء الاصطناعي والمساعدون الشخصيون</h3>' +
-      '<div class="noor-ai-privacy">يعمل نموذج Cloudflare المدمج دون تسجيل دخول أو مفتاح. عند اختيار نموذج OpenRouter، يُستخدم المفتاح الخاص بكل مساعد ويُحفظ مشفّراً محلياً على هذا الجهاز فقط؛ لا يُرسل إلى خادم رِباط ولا يُشارك بين المساعدين. المفتاح مرتبط بهذا المتصفح ولن ينتقل تلقائياً إلى جهاز آخر.</div>' +
+      '<div class="noor-ai-privacy">يعمل نموذج Cloudflare المدمج دون تسجيل دخول أو مفتاح. عند اختيار نموذج OpenRouter، يُستخدم المفتاح الخاص بكل مساعد مباشرة من ذاكرة الجلسة إلى OpenRouter؛ لا يُحفظ في تخزين المتصفح ولا يمر بخادم رِباط. أعد إدخاله بعد إعادة تحميل الصفحة.</div>' +
       '<div class="noor-ai-privacy" id="ai-font-status"></div>' +
       '<div class="noor-ai-privacy"><label class="noor-ai-consent"><input type="checkbox" id="ai-data-consent"' + (c.dataContextApproved ? ' checked' : '') + '>' +
         '<span><b>أسمح للمساعدين بقراءة بيانات رِباط اللازمة للطلب.</b><small>عند التفعيل، تُرسل مقتطفات من الأقسام التي تسمح بها لكل مساعد إلى مزود النموذج لمعالجة طلبك. يمكنك إيقاف ذلك في أي وقت. لا تُرسل كلمات المرور أو مفاتيح الخزنة.</small></span></label></div>' +
@@ -517,13 +517,13 @@
     $$('[data-agent-key-status]',body).forEach(function(status){
       var id=status.getAttribute('data-agent-key-status');
       AI.hasAgentKey(id).then(function(hasKey){
-        if(status.isConnected) status.textContent=hasKey?'يوجد مفتاح محفوظ مشفّراً لهذا المساعد على هذا الجهاز.':'لا يوجد مفتاح محفوظ لهذا المساعد. يمكنه استخدام النموذج المدمج دون مفتاح.';
+        if(status.isConnected) status.textContent=hasKey?'المفتاح متاح لهذا المساعد في ذاكرة هذه الجلسة.':'لا يوجد مفتاح مضاف في هذه الجلسة. يمكن استخدام النموذج المدمج دون مفتاح.';
       });
     });
     $$('[data-clear-agent-key]',body).forEach(function(button){
       button.addEventListener('click',function(){
         AI.clearAgentKey(button.getAttribute('data-clear-agent-key')).then(function(result){
-          toastLocal(result.ok?'حُذف مفتاح هذا المساعد من هذا الجهاز.':result.reason);openSettingsAgain();
+          toastLocal(result.ok?'حُذف مفتاح هذا المساعد من ذاكرة الجلسة.':result.reason);openSettingsAgain();
         });
       });
     });
@@ -552,7 +552,7 @@
             delegate: document.getElementById('ai-del-' + id).value
           });
           if (!saved.ok) { toastLocal(saved.reason || 'تعذر حفظ إعدادات المساعد.'); return; }
-          toastLocal('حُفظ تخصيص المساعد ومفتاحه المحلي المشفّر إن أُدخل.');
+          toastLocal('حُفظ تخصيص المساعد، وأُبقي المفتاح في ذاكرة الجلسة إن أُدخل.');
           openSettingsAgain();
         });
       });
