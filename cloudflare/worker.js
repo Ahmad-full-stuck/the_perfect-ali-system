@@ -1,5 +1,7 @@
-const STATIC_ORIGIN = 'https://ahmad-full-stuck.github.io';
-const STATIC_BASE = '/the_perfect-ali-system';
+/* Serve the current main-branch files directly. This avoids waiting for a separate
+   GitHub Pages build while keeping the public Worker URL stable. */
+const STATIC_ORIGIN = 'https://raw.githubusercontent.com';
+const STATIC_BASE = '/Ahmad-full-stuck/the_perfect-ali-system/main';
 const VAULT_ORIGIN = 'https://noor-secure.eva-store.workers.dev';
 
 const FREE_MODELS = [
@@ -125,10 +127,13 @@ async function aiApi(request, env) {
 
 async function staticAsset(request) {
   const incoming = new URL(request.url);
-  const target = new URL(STATIC_BASE + (incoming.pathname === '/' ? '/' : incoming.pathname) + incoming.search, STATIC_ORIGIN);
-  const headers = new Headers(request.headers);
-  headers.delete('Cookie');
-  headers.delete('Authorization');
+  const path = incoming.pathname === '/' ? '/index.html' : incoming.pathname;
+  if (/(^|\/)\.{1,2}(\/|$)|%2e/i.test(path)) {
+    return new Response('Bad Request', { status: 400 });
+  }
+  const target = new URL(STATIC_BASE + path + incoming.search, STATIC_ORIGIN);
+  const headers = new Headers();
+  headers.set('Accept', '*/*');
   headers.set('Cache-Control', 'no-cache');
   const upstream = await fetch(new Request(target.toString(), {
     method: request.method,
@@ -136,7 +141,26 @@ async function staticAsset(request) {
     redirect: 'follow'
   }));
   const responseHeaders = new Headers(upstream.headers);
+  const contentTypes = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+    '.woff': 'font/woff',
+    '.ttf': 'font/ttf',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.ico': 'image/x-icon'
+  };
+  const extension = path.slice(path.lastIndexOf('.')).toLowerCase();
+  if (contentTypes[extension]) responseHeaders.set('Content-Type', contentTypes[extension]);
   responseHeaders.set('Cache-Control', 'no-store');
+  responseHeaders.set('X-Content-Type-Options', 'nosniff');
   responseHeaders.set('X-Ribat-Edge', 'Cloudflare Worker');
   return new Response(upstream.body, {
     status: upstream.status,
