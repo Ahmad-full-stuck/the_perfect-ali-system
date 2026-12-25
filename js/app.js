@@ -3000,7 +3000,7 @@
       '<select class="input" id="ribat-agent-model">' + (modelsHtml || '') + '</select></div>' +
       '<div class="field"><label for="ribat-agent-key">مفتاح OpenRouter الخاص بهذا المساعد</label>' +
       '<input type="password" class="input" id="ribat-agent-key" autocomplete="off" spellcheck="false" placeholder="sk-or-… (اتركه فارغاً إن كان محفوظاً)">' +
-      '<small class="muted" id="ribat-agent-key-status">المفتاح يُحفظ مشفّراً محلياً على هذا الجهاز ولا يُرسل إلى خادم رِباط.</small>' +
+      '<small class="muted" id="ribat-agent-key-status">المفتاح يبقى في ذاكرة الجلسة فقط ولا يُخزَّن في المتصفح.</small>' +
       '<button type="button" class="btn btn-xs btn-ghost" id="ribat-agent-key-clear">حذف مفتاح هذا المساعد</button></div>' +
       '<div class="field"><label>أدوات القراءة والتنفيذ المتاحة</label>' +
       '<div class="noor-agent-tools" id="ribat-agent-tools">' + (toolsHtml || '') + '</div></div>' +
@@ -3015,8 +3015,8 @@
     if (aiKeys && typeof aiKeys.hasAgentKey === 'function') {
       aiKeys.hasAgentKey(agentId).then(function(hasKey) {
         if (keyStatus) keyStatus.textContent = hasKey
-          ? 'يوجد مفتاح محفوظ مشفّراً محلياً لهذا المساعد.'
-          : 'لا يوجد مفتاح محفوظ. يمكن استخدام النموذج المدمج دون مفتاح.';
+          ? 'المفتاح متاح لهذا المساعد في ذاكرة هذه الجلسة.'
+          : 'لا يوجد مفتاح مضاف في هذه الجلسة. يمكن استخدام النموذج المدمج دون مفتاح.';
       });
     }
     var clearKey = $('#ribat-agent-key-clear');
@@ -3057,7 +3057,7 @@
         if (global.NoorAIUI && typeof global.NoorAIUI.renderAssistantsPage === 'function') {
           global.NoorAIUI.renderAssistantsPage();
         }
-        toast('تم حفظ تخصيص المساعد ومفتاحه المحلي المشفّر إن أُدخل.');
+        toast('تم حفظ التخصيص، وأُبقي المفتاح في ذاكرة الجلسة إن أُدخل.');
       });
     });
   }
