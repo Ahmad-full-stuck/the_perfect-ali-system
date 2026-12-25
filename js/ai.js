@@ -135,6 +135,8 @@
       else if (k === 'agents' && saved.agents) Object.assign(out.agents, saved.agents);
       else out[k] = saved[k];
     });
+    /* كانت DeepSeek V3.1 هي القيمة الافتراضية القديمة، لكنها لا تشغّل أدوات رِباط؛ انقل الإعداد القديم إلى نموذج الأدوات المجاني. */
+    if (out.model === 'deepseek/deepseek-chat-v3-1-turbo') out.model = MODEL_REGISTRY[0].id;
     return out;
   }
   function saveCfg(patch) {
@@ -638,6 +640,10 @@
       (c.dataContextApproved
         ? '\\nمسموح لك قراءة أنواع السجلات التي ظهرت أدواتها ضمن قائمة الأدوات فقط. استخدم القراءة قبل تعديل سجل موجود.'
         : '\\nلم يمنح المستخدم موافقة مشاركة بيانات الخزنة مع مزود النموذج؛ لا توجد أدوات لقراءة سجلاته. لا تزعم أنك اطّلعت عليها.');
+    var selected=activeModel(agentId);
+    if(selected.ok && !selected.model.tools) {
+      system+='\\nالنموذج المحدد لا يدعم أدوات التحكم ببيانات رِباط؛ أجب معرفياً فقط ولا تدّع قراءة السجلات أو تنفيذ أي تغيير. اختر نموذجاً يدعم أدوات النظام عند الحاجة إلى ذلك.';
+    }
     var ctx=memoryContext(agentId);
     if(ctx) system+='\\n\\nسياق من ذاكرتك:\\n'+ctx;
     if(depth>0) system+='\\nأنت الآن تُفوَّض من مساعد آخر (عمق '+depth+').';
@@ -662,7 +668,10 @@
     pushMessage(target,'user',userText,{routedBy:r.by,depth:depth});
     logActivity({agent:target,action:'طلب مستخدم',status:'sent'});
     var messages=buildMessages(target,userText,depth);
-    var tools=getToolDefinitions(target), rounds=0, totalCalls=0, proposals=[];
+    var selectedModel=activeModel(target);
+    if(!selectedModel.ok) return Promise.resolve({ok:false,reason:selectedModel.reason,agent:target});
+    var tools=selectedModel.model.tools ? getToolDefinitions(target) : [];
+    var rounds=0, totalCalls=0, proposals=[];
     function loop() {
       return callLLM(messages,{agentId:target,tools:tools}).then(function(res){
         if(!res.ok) return res;
