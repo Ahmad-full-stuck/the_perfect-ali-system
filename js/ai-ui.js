@@ -137,7 +137,7 @@
       return '<span class="chip">📎 ' + esc(a.name) + (a.loading ? ' · جارٍ القراءة' : ' · تمت القراءة') +
         ' <button type="button" class="noor-ai-attach-x" data-i="' + i + '" aria-label="إزالة">✕</button></span>';
     }).join('');
-    $('#noorAiAttach .noor-ai-attach-x').forEach(function (b) {
+    $$('#noorAiAttach .noor-ai-attach-x').forEach(function (b) {
       b.addEventListener('click', function () {
         attached.splice(Number(b.dataset.i), 1);
         renderAttachments();
