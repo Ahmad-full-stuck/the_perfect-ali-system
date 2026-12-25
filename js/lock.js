@@ -70,9 +70,10 @@
     if (state.booted) return true;
     state.local = true;
     global.NOOR_CLOUD_MODE = false;
+    global.NOOR_SYNC_DISABLED = true;
     /* أبقِ شاشة القفل حتى يكتمل تحميل التطبيق؛ عند الفشل أظهر رسالة بدلاً
        من ترك مساحة العمل خلف شاشة "جارٍ التحميل…" بلا تفسير. */
-    await loadScript('js/store.js?v=32');
+    await loadScript('js/store.js?v=33');
     if (!global.NoorStore) throw new Error('تم تحميل الملف دون تهيئة مخزن رِباط.');
     await loadScript('js/app.js?v=45');
     if (!global.NoorApp) throw new Error('لم تكتمل تهيئة واجهة رِباط.');
