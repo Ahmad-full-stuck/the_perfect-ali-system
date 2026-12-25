@@ -284,12 +284,17 @@
       Object.keys(payload).forEach(function (key) {
         if (allowed.indexOf(key) >= 0) clean[key] = payload[key];
       });
+      var isUpdate = permission === 'updateTask' || permission === 'updateGoal' || permission === 'updateProject';
       var requiredTitle = permission === 'addProject' || permission === 'updateProject' ? 'name' : 'title';
-      if (['addJournal'].indexOf(permission) >= 0) {
+      if (permission === 'updateTask' || permission === 'updateGoal' || permission === 'updateProject') {
+        if (!id(args[0])) return { ok: false, reason: 'معرّف السجل المراد تعديله غير صالح' };
+        if (!Object.keys(clean).length) return { ok: false, reason: 'لم تحدد حقلاً صالحاً لتعديله' };
+      } else if (permission === 'addJournal') {
         if (!text(clean.body, 12000)) return { ok: false, reason: 'محتوى التدوينة مطلوب وبحد أقصى 12000 حرف' };
       } else if (!text(clean[requiredTitle], 500)) {
         return { ok: false, reason: 'عنوان العملية مطلوب' };
       }
+      if (permission === 'addProjectTask' && !id(args[0])) return { ok:false, reason:'معرّف المشروع غير صالح' };
       if (permission === 'addTask' || permission === 'updateTask') {
         if (clean.desc != null && String(clean.desc).length > 4000) return { ok: false, reason: 'وصف المهمة طويل جداً' };
       }
@@ -401,6 +406,71 @@
     });
     if (best) return { agent: best, by: 'keywords', score: bestScore };
     return { agent: 'sadeed', by: 'fallback' };
+  }
+
+  /* ---------------- المزود: اتصال موحد وأدوات محلية آمنة ---------------- */
+  function apiUrl(path) {
+    var base = (cfg().serverUrl || '').replace(/\/$/, '');
+    return (base || '') + path;
+  }
+  function safeFetch(url, opts) {
+    try {
+      if (typeof fetch !== 'function') return Promise.reject(new Error('no fetch'));
+      return Promise.resolve().then(function () { return fetch(url, opts); });
+    } catch (e) { return Promise.reject(e); }
+  }
+  function serverStatus() {
+    return safeFetch(apiUrl('/api/ai/status'), { method: 'GET' })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, data: j }; }); })
+      .catch(function () { return { ok: false, offline: true }; });
+  }
+  function sendKeyToServer(key) {
+    return safeFetch(apiUrl('/api/ai/key'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: key })
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, data: j }; }); })
+      .catch(function () { return { ok: false, offline: true }; });
+  }
+  function activeModel(agentId) {
+    var c = cfg();
+    var profile = agentId && AGENTS[agentId] ? getAgent(agentId) : null;
+    var selected = profile && profile.model && profile.model !== 'auto' ? profile.model : c.model;
+    var m = MODEL_REGISTRY.find(function (x) { return x.id === selected; }) || MODEL_REGISTRY[0];
+    if (!m.free && !c.paidApproved) return { ok: false, reason: 'النموذج مدفوع — يتطلب موافقة صريحة' };
+    return { ok: true, model: m };
+  }
+  function callLLM(messages, opts) {
+    opts = opts || {};
+    var am = activeModel(opts.agentId);
+    if (!am.ok) return Promise.resolve({ ok: false, reason: am.reason });
+    var body = {
+      model: am.model.id, messages: messages,
+      paidApproved: cfg().paidApproved === true
+    };
+    if (opts.tools && opts.tools.length) {
+      if (!am.model.tools) {
+        return Promise.resolve({ ok: false, reason: 'النموذج المحدد لا يدعم أدوات النظام. اختر INTELLECT-4 (مجاني · يدعم الأدوات) من إعدادات الذكاء الاصطناعي.' });
+      }
+      body.tools = opts.tools;
+      body.tool_choice = 'auto';
+    }
+    return safeFetch(apiUrl('/api/ai/chat'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        var calls = Array.isArray(j.tool_calls) ? j.tool_calls : [];
+        if (!r.ok || (!j.content && !calls.length)) {
+          return { ok: false, offline: r.status === 404 || r.status === 402,
+            reason: j.error || 'استجابة غير صالحة' };
+        }
+        var reg = MODEL_REGISTRY.find(function (x) { return x.id === (j.model || am.model.id); });
+        if (reg) reg.verified = true;
+        return { ok: true, content: j.content || '', tool_calls: calls, model: j.model || am.model.id };
+      });
+    }).catch(function (error) {
+      return { ok: false, offline: true, reason: String(error && error.message || 'الخادم غير متاح') };
+    });
   }
 
   /* ---------------- أدوات رِباط: قراءة فعلية + مقترحات كتابة بموافقة ---------------- */
