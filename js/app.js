@@ -486,7 +486,7 @@
       var doneCriteria = criteria.filter(function (criterion) { return !!criterion.done; }).length;
       var progress = totalCriteria ? Math.round(doneCriteria / totalCriteria * 100) : 0;
       var periodNote = goal.period_state === 'before'
-        ? 'يبدأ بعد ' + Math.max(0, goal.period_remaining_days) + ' يوم'
+        ? 'يبدأ بعد ' + Math.max(0, goal.period_days_to_start) + ' يوم'
         : (goal.period_state === 'ended'
           ? 'انتهت مدة الهدف'
           : 'انقضى ' + goal.period_elapsed_days + ' من ' + goal.duration_days + ' يوم · متبقٍ ' + goal.period_remaining_days + ' يوم');
