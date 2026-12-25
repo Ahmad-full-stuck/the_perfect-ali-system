@@ -455,34 +455,23 @@
     if(!m.free&&!c.paidApproved) return {ok:false,reason:'النموذج «'+m.label+'» مدفوع. فعّل الموافقة الصريحة على النماذج المدفوعة من الإعدادات أولاً.'};
     return {ok:true,model:m};
   }
-  function getAgentKey(agentId) {
-    var security=global.NoorSecurity;
-    if(!security||typeof security.getLocalAISecret!=='function') return Promise.reject(new Error('خدمة التخزين المحلي المشفر للمفاتيح غير جاهزة.'));
-    return security.getLocalAISecret(agentId);
-  }
+  /* مفاتيح OpenRouter تبقى في ذاكرة التبويب فقط؛ لا localStorage ولا IndexedDB ولا مزامنة. */
+  var sessionAgentKeys = Object.create(null);
+  function getAgentKey(agentId) { return Promise.resolve(sessionAgentKeys[agentId] || ''); }
   function setAgentKey(agentId,key) {
     if(!AGENTS[agentId]) return Promise.resolve({ok:false,reason:'مساعد غير معروف.'});
     var value=String(key||'').trim();
     if(!value) return Promise.resolve({ok:false,reason:'اكتب مفتاح OpenRouter أولاً.'});
     if(value.length>4096||value.indexOf('sk-or-')!==0) return Promise.resolve({ok:false,reason:'صيغة المفتاح غير متوقعة؛ يجب أن يبدأ بـ sk-or-.'});
-    var security=global.NoorSecurity;
-    if(!security||typeof security.saveLocalAISecret!=='function') return Promise.resolve({ok:false,reason:'التخزين المحلي المشفر غير متاح في هذا المتصفح.'});
-    return security.saveLocalAISecret(agentId,value).then(function(){logActivity({agent:agentId,action:'حفظ مفتاح OpenRouter محلياً',status:'config'});return {ok:true};})
-      .catch(function(e){return {ok:false,reason:String(e&&e.message||'تعذر حفظ المفتاح محلياً.')};});
+    sessionAgentKeys[agentId]=value;
+    return Promise.resolve({ok:true,sessionOnly:true});
   }
   function clearAgentKey(agentId) {
     if(!AGENTS[agentId]) return Promise.resolve({ok:false,reason:'مساعد غير معروف.'});
-    var security=global.NoorSecurity;
-    if(!security||typeof security.deleteLocalAISecret!=='function') return Promise.resolve({ok:false,reason:'التخزين المحلي المشفر غير متاح.'});
-    return security.deleteLocalAISecret(agentId).then(function(){logActivity({agent:agentId,action:'حذف مفتاح OpenRouter المحلي',status:'config'});return {ok:true};})
-      .catch(function(e){return {ok:false,reason:String(e&&e.message||'تعذر حذف المفتاح.')};});
+    delete sessionAgentKeys[agentId];
+    return Promise.resolve({ok:true});
   }
-  function hasAgentKey(agentId) {
-    if(!AGENTS[agentId]) return Promise.resolve(false);
-    var security=global.NoorSecurity;
-    if(!security||typeof security.hasLocalAISecret!=='function') return Promise.resolve(false);
-    return security.hasLocalAISecret(agentId).catch(function(){return false;});
-  }
+  function hasAgentKey(agentId) { return Promise.resolve(!!(AGENTS[agentId]&&sessionAgentKeys[agentId])); }
   function callLLM(messages,opts) {
     opts=opts||{};
     var am=activeModel(opts.agentId);
@@ -934,7 +923,7 @@
       temp: custom.temp != null ? custom.temp : a.temp,
       model: custom.model || 'auto',
       tools: custom.tools || TOOLS.slice(),
-      delegate: custom.delegate || (id === 'daleel' ? 'auto' : 'manual')
+      delegate: custom.delegate || 'auto'
     });
   }
   /* تخصيص كامل: الاسم والوصف والأدوات والنموذج وسياسة التفويض —
