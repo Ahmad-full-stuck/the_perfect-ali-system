@@ -3023,8 +3023,8 @@
     if (clearKey) clearKey.addEventListener('click', function() {
       if (!aiKeys || typeof aiKeys.clearAgentKey !== 'function') return;
       aiKeys.clearAgentKey(agentId).then(function(result) {
-        toast(result.ok ? 'حُذف مفتاح هذا المساعد من هذا الجهاز.' : result.reason);
-        if (keyStatus && result.ok) keyStatus.textContent = 'لا يوجد مفتاح محفوظ لهذا المساعد.';
+        toast(result.ok ? 'حُذف مفتاح هذا المساعد من ذاكرة الجلسة.' : result.reason);
+        if (keyStatus && result.ok) keyStatus.textContent = 'لا يوجد مفتاح مضاف لهذا المساعد في الجلسة.';
       });
     });
     var saveButton = $('#ribat-agent-save');
