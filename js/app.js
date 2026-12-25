@@ -980,6 +980,32 @@
       '<small>الفترة المحددة: ' + esc(goal.start_date) + ' — ' + esc(goal.end_date) + ' · ' + esc(goal.duration_days) + ' يوم</small>';
     return goal;
   }
+  function openAgentEditorModal(id, agent, modelOptions, toolsHtml, delegateOptions) {
+    openModal('تخصيص المساعد — ' + esc(agent.name),
+      '<div class="field"><label>اسم المساعد</label><input class="input" id="agent-edit-name" value="' + esc(agent.name) + '"></div>' +
+      '<div class="field"><label>الوصف والاختصاص</label><textarea class="input" id="agent-edit-desc" rows="3">' + esc(agent.desc || '') + '</textarea></div>' +
+      '<div class="field"><label>التعليمات الخاصة</label><textarea class="input" id="agent-edit-prompt" rows="5">' + esc(agent.prompt || '') + '</textarea><p class="muted">اتركه فارغاً لاستخدام التعليمات الأساسية للمساعد.</p></div>' +
+      '<div class="field"><label>النموذج</label><select class="input" id="agent-edit-model">' + modelOptions + '</select></div>' +
+      '<div class="field"><label>مصادر القراءة المتاحة</label><div class="noor-agent-tools">' + toolsHtml + '</div></div>' +
+      '<div class="field"><label>الاستعانة بمساعد آخر</label><select class="input" id="agent-edit-delegate">' + delegateOptions + '</select></div>' +
+      '<div class="modal-actions"><button class="btn" id="agent-edit-save">حفظ التخصيص</button><button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
+    $('#agent-edit-save').addEventListener('click', function () {
+      var selectedTools = Array.prototype.slice.call(document.querySelectorAll('[data-agent-tool]'))
+        .filter(function (input) { return input.checked; })
+        .map(function (input) { return global.NoorAI.TOOLS[Number(input.dataset.agentTool)]; });
+      var result = global.NoorAI.setAgentProfile(id, {
+        name: $('#agent-edit-name').value, desc: $('#agent-edit-desc').value,
+        prompt: $('#agent-edit-prompt').value, model: $('#agent-edit-model').value,
+        tools: selectedTools.length ? selectedTools : global.NoorAI.TOOLS.slice(),
+        delegate: $('#agent-edit-delegate').value
+      });
+      if (!result || !result.ok) return toast(result && result.reason ? result.reason : 'تعذر حفظ التخصيص', 'bad');
+      closeModal();
+      if (state.page === 'assistants') renderAssistants();
+      toast('تم حفظ تخصيص المساعد');
+    });
+  }
+
   function openGoalEval(goalId) {
     var goals = S.getGoals();
     if (!goals.length) return toast('أضف هدفًا أولًا', 'bad');
@@ -3049,6 +3075,10 @@
     toggleSubtask: toggleSubtask, toggleHabit: toggleHabit, archiveTask: archiveTask,
     openValue: openValue, saveValue: saveValue, archiveValue: archiveValue,
     openGoal: openGoal, saveGoal: saveGoal, archiveGoal: archiveGoal,
+    distributeValueGoals: function (id) {
+      tryFn(function () { S.distributeValueGoals(id); renderVision(); toast('تم توزيع أهداف القيمة'); });
+    },
+    openAgentEditorModal: openAgentEditorModal,
     openGoalEval: openGoalEval, saveGoalEval: saveGoalEval,
     openHabit: openHabit, saveHabit: saveHabit, archiveHabit: archiveHabit,
     openBarrierHost: openBarrierHost, saveBarrierHost: saveBarrierHost,
