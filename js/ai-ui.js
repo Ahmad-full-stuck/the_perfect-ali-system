@@ -194,6 +194,15 @@
       return;
     }
     if (!text && !attached.length) return;
+    if (!global.NOOR_CLOUD_MODE) {
+      var localBody = document.getElementById('noorAiBody');
+      if (localBody) {
+        localBody.insertAdjacentHTML('beforeend',
+          '<div class="noor-ai-notice offline">المساعد السحابي يحتاج إلى جلسة موثوقة. يعمل رِباط حالياً في الوضع المحلي دون تسجيل دخول، لذلك لم تُرسل رسالتك إلى الخادم.</div>');
+        localBody.scrollTop = localBody.scrollHeight;
+      }
+      return;
+    }
     if (attached.length) {
       var remaining = 20000;
       var fileText = attached.map(function (a) {
@@ -711,17 +720,23 @@
       if (!chatState.open) toggleChat(); else renderChat();
     });
     var refBtn = document.getElementById('noorAdvRefresh');
-    if (refBtn) refBtn.addEventListener('click', function () {
-      refBtn.disabled = true;
-      AI.refreshAdvice(true).then(function () { injectAdvisor(true); });
-    });
-    /* تحديث تلقائي غير مكلف: الحارس اليومي داخل refreshAdvice،
-       وحد زمني هنا يمنع أي حلقة إعادة رسم/تحديث */
-    if (Date.now() - lastAdvRefresh > 60000) {
-      lastAdvRefresh = Date.now();
-      AI.refreshAdvice(false).then(function (a) {
-        if (a && a.status === 'ready' && document.getElementById('noorAdvCard')) injectAdvisor(true);
+    if (!global.NOOR_CLOUD_MODE) {
+      if (refBtn) {
+        refBtn.disabled = true;
+        refBtn.title = 'تتطلب النصيحة السحابية جلسة حساب موثوقة.';
+      }
+    } else {
+      if (refBtn) refBtn.addEventListener('click', function () {
+        refBtn.disabled = true;
+        AI.refreshAdvice(true).then(function () { injectAdvisor(true); });
       });
+      /* تحديث تلقائي غير مكلف — لا يبدأ إلا عند وجود جلسة سحابية موثوقة. */
+      if (Date.now() - lastAdvRefresh > 60000) {
+        lastAdvRefresh = Date.now();
+        AI.refreshAdvice(false).then(function (a) {
+          if (a && a.status === 'ready' && document.getElementById('noorAdvCard')) injectAdvisor(true);
+        });
+      }
     }
   }
 
