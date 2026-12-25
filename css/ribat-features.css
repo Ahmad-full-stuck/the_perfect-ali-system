@@ -67,7 +67,6 @@
   overflow: hidden;
   margin-block-end: 8px;
   background: var(--border-light);
-  direction: ltr;
 }
 .goal-progress-track > span {
   display: block;
