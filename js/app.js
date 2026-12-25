@@ -1317,7 +1317,7 @@
       S.updateProject(id, { focused: !p.focused });
       play('tick');
       toast(p.focused ? 'خرج المشروع من وضع التركيز' : '🎯 المشروع الآن قيد التركيز');
-      if (state.page === 'projects') renderProjects();
+      rerenderAfterProjectChange();
       if (!$('#modalOverlay').classList.contains('hidden') && state.page !== 'projects') openProjectTasks(id);
     });
   }
@@ -1354,7 +1354,7 @@
       var p = S.getProject(pid);
       if (p && !(p.tasks || []).length) S.setProjectComplete(pid, false);
       openProjectTasks(pid);
-      if (state.page === 'projects') renderProjects();
+      rerenderAfterProjectChange();
     });
   }
   function bindProjectDnD(projectId) {
@@ -1394,7 +1394,7 @@
         tryFn(function () {
           S.reorderProjectTasks(projectId, ids);
           openProjectTasks(projectId);
-          if (state.page === 'projects') renderProjects();
+          rerenderAfterProjectChange();
         });
         dragId = null;
       });
@@ -1520,7 +1520,7 @@
       S.archiveProjectTask(id);
       if (!pid) return;
       if (!$('#modalOverlay').classList.contains('hidden')) openProjectTasks(pid);
-      if (state.page === 'projects') renderProjects();
+      rerenderAfterProjectChange();
       updateTop();
     });
   }
@@ -1542,11 +1542,11 @@
   function saveProjectResources(projectId) {
     var lib = $('#res-lib');
     if (!lib || !lib.value) return toast('لا توجد مصادر متاحة', 'bad');
-    tryFn(function () { S.linkLibraryToProject(projectId, lib.value); closeModal(); renderProjects(); toast('تم ربط المصدر'); });
+    tryFn(function () { S.linkLibraryToProject(projectId, lib.value); closeModal(); rerenderAfterProjectChange(); toast('تم ربط المصدر'); });
   }
   function unlinkProjectResource(projectId, libId) {
     confirmBox('إلغاء الربط', 'سيبقى المصدر في المكتبة ويُزال من هذا المشروع فقط.', function () {
-      tryFn(function () { S.unlinkLibraryFromProject(projectId, libId); renderProjects(); });
+      tryFn(function () { S.unlinkLibraryFromProject(projectId, libId); rerenderAfterProjectChange(); });
     });
   }
   function openStudySubject(projectId, id) {
@@ -1575,18 +1575,18 @@
     };
     tryFn(function () {
       if (id) S.updateStudySubject(projectId, id, b); else S.addStudySubject(projectId, b);
-      toast('تم حفظ المادة'); renderProjects(); openProjectMaterials(projectId);
+      toast('تم حفظ المادة'); rerenderAfterProjectChange(); openProjectMaterials(projectId);
     });
   }
   function deleteStudySubject(projectId, id) {
     confirmBox('حذف المادة', 'ستُحذف المادة ومهامها من المشروع فقط.', function () {
-      tryFn(function () { S.deleteStudySubject(projectId, id); renderProjects(); openProjectMaterials(projectId); });
+      tryFn(function () { S.deleteStudySubject(projectId, id); rerenderAfterProjectChange(); openProjectMaterials(projectId); });
     });
   }
   function toggleStudyTask(projectId, subjectId, taskId) {
     tryFn(function () {
       S.toggleStudyTask(projectId, subjectId, taskId);
-      if (state.page === 'timer') renderTimer(); else { renderProjects(); openProjectMaterials(projectId); }
+      if (state.page === 'timer') renderTimer(); else { rerenderAfterProjectChange(); openProjectMaterials(projectId); }
     });
   }
 
