@@ -3,12 +3,13 @@ const STATIC_BASE = '/the_perfect-ali-system';
 const VAULT_ORIGIN = 'https://noor-secure.eva-store.workers.dev';
 
 const FREE_MODELS = [
-  { id: 'deepseek/deepseek-chat-v3-1-turbo', free: true },
-  { id: 'deepseek/deepseek-r1', free: true },
-  { id: 'moonshotai/kimi-k2.6', free: true },
-  { id: 'nvidia/nemotron-3-super-120b-a12b:free', free: true },
-  { id: 'z-ai/glm-4.6-flash', free: true },
-  { id: 'qwen/qwen3-coder', free: true }
+  { id: 'prime-intellect/intellect-4:free', free: true, tools: true },
+  { id: 'deepseek/deepseek-chat-v3-1-turbo', free: true, tools: false },
+  { id: 'deepseek/deepseek-r1', free: true, tools: false },
+  { id: 'moonshotai/kimi-k2.6', free: true, tools: false },
+  { id: 'nvidia/nemotron-3-super-120b-a12b:free', free: true, tools: false },
+  { id: 'z-ai/glm-4.6-flash', free: true, tools: false },
+  { id: 'qwen/qwen3-coder', free: true, tools: false }
 ];
 
 function json(data, status = 200) {
@@ -82,6 +83,19 @@ async function aiApi(request, env) {
     const free = FREE_MODELS.some(item => item.id === model) || /:free$/.test(model);
     if (!free && !paidApproved) return json({ ok: false, error: 'نموذج مدفوع يتطلب موافقة صريحة' }, 403);
 
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-40) : [];
+    if (!messages.length || messages.some(item => !item || typeof item !== 'object' ||
+        !['system','user','assistant','tool'].includes(item.role))) {
+      return json({ ok: false, error: 'بنية رسائل المحادثة غير صالحة' }, 400);
+    }
+    const requestBody = { model, messages, max_tokens: 2400 };
+    if (Array.isArray(body.tools) && body.tools.length) {
+      if (!FREE_MODELS.some(item => item.id === model && item.tools) && !paidApproved) {
+        return json({ ok: false, error: 'النموذج المجاني المحدد لا يدعم أدوات النظام؛ اختر نموذجاً يدعم استدعاء الأدوات.' }, 400);
+      }
+      requestBody.tools = body.tools.slice(0, 24);
+      requestBody.tool_choice = 'auto';
+    }
     const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -90,19 +104,18 @@ async function aiApi(request, env) {
         'HTTP-Referer': url.origin,
         'X-Title': 'Ribat System'
       },
-      body: JSON.stringify({
-        model,
-        messages: Array.isArray(body.messages) ? body.messages : [],
-        max_tokens: 1200
-      })
+      body: JSON.stringify(requestBody)
     });
     const data = await upstream.json().catch(() => ({}));
-    if (!upstream.ok || !data.choices || !data.choices[0]) {
+    if (!upstream.ok || !data.choices || !data.choices[0] || !data.choices[0].message) {
       return json({ ok: false, error: (data.error && data.error.message) || 'فشل النموذج' }, 502);
     }
+    const message = data.choices[0].message;
     return json({
       ok: true,
-      content: data.choices[0].message && data.choices[0].message.content,
+      content: typeof message.content === 'string' ? message.content : '',
+      tool_calls: Array.isArray(message.tool_calls) ? message.tool_calls : [],
+      finish_reason: data.choices[0].finish_reason || null,
       model: data.model || model,
       usage: data.usage || null
     });
