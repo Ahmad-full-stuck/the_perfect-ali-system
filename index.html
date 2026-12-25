@@ -2,15 +2,15 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>رِباط | النظام المتكامل</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111'/%3E%3Ctext x='32' y='46' font-size='42' font-family='serif' font-weight='700' text-anchor='middle' fill='%23F4F4F0'%3E%D8%B1%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=26">
+  <link rel="stylesheet" href="css/style.css?v=27">
   <link rel="stylesheet" href="css/fonts-embed.css?v=1">
 
-  <link rel="stylesheet" href="css/noor-fixes.css?v=4">
+  <link rel="stylesheet" href="css/noor-fixes.css?v=5">
   <link rel="stylesheet" href="css/auth.css?v=2">
-  <link rel="stylesheet" href="css/ai.css?v=2">
+  <link rel="stylesheet" href="css/ai.css?v=3">
   <link rel="stylesheet" href="css/ribat-features.css?v=1">
   <script>document.documentElement.classList.add("noor-auth-required");</script>
 </head>
@@ -134,8 +134,10 @@
         <p class="workspace-desc" id="page-desc">مهامك اليومية وكل ما يخص التنفيذ</p>
       </div>
       <div class="header-right">
-        <div class="workspace-date" id="top-date"></div>
-        <div class="clock" id="top-clock"></div>
+        <div class="top-datetime" aria-label="التاريخ والوقت">
+          <div class="workspace-date" id="top-date"></div>
+          <div class="workspace-clock" id="top-clock"></div>
+        </div>
         
 <div class="noor-account-control" id="noor-account-control" hidden>
   <button class="noor-account-button" id="noor-account-button" type="button"><img id="accAvatar" class="acc-avatar" alt="" hidden>◈ حسابي <span aria-hidden="true">⌄</span></button>
@@ -216,7 +218,7 @@
 
 <script src="js/security.js?v=1"></script>
 <script src="js/lock.js?v=18"></script>
-<script src="js/ai.js?v=2"></script>
-<script src="js/ai-ui.js?v=2"></script>
+<script src="js/ai.js?v=3"></script>
+<script src="js/ai-ui.js?v=3"></script>
 </body>
 </html>
