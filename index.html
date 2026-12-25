@@ -16,35 +16,16 @@
 </head>
 <body>
 
-<!-- بوابة الخزنة المشفّرة -->
-<section class="noor-lock" id="noorLock" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+<!-- شاشة تهيئة رِباط — لا تتطلب كلمة مرور -->
+<section class="noor-lock" id="noorLock" role="status" aria-live="polite">
   <div class="noor-lock__card" id="lockCard">
     <div class="noor-lock__brand">
       <span class="noor-lock__mark" aria-hidden="true">ر</span>
-      <h1 class="noor-lock__title" id="lockTitle">تهيئة خزنتك الخاصة</h1>
+      <h1 class="noor-lock__title" id="lockTitle">رِباط</h1>
       <p class="noor-lock__sub" id="lockSub">مساحة خاصة للتخطيط والعمل والمعرفة.</p>
     </div>
-    <div class="noor-auth-badge"><span class="noor-auth-dot"></span><span id="lockMode">اتصال آمن ومشفّر</span></div>
-    <form class="noor-lock__form" id="lockForm" autocomplete="on">
-      <div class="field">
-        <label class="noor-lock__label" for="lockEmail">البريد الإلكتروني</label>
-        <input class="noor-lock__input" id="lockEmail" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com" maxlength="254" required>
-      </div>
-      <div class="field">
-        <label class="noor-lock__label" for="lockInput" id="lockPasswordLabel">كلمة المرور</label>
-        <input class="noor-lock__input" id="lockInput" type="password" autocomplete="current-password" placeholder="أدخل كلمة المرور" minlength="1" maxlength="128" required>
-      </div>
-      <div class="field" id="lockConfirmWrap" hidden>
-        <label class="noor-lock__label" for="lockConfirm">تأكيد كلمة المرور</label>
-        <input class="noor-lock__input" id="lockConfirm" type="password" autocomplete="new-password" placeholder="أعد كتابة عبارة المرور" minlength="14" maxlength="128">
-      </div>
-      <p class="noor-lock__msg" id="lockMsg" role="status" aria-live="polite" hidden></p>
-      <button class="noor-lock__btn" id="lockSubmit" type="submit">دخول آمن</button>
-    </form>
-    <div class="noor-lock__security-note">
-      <span class="noor-lock__security-icon" aria-hidden="true">◈</span>
-      <p id="lockHint">يُفك مفتاح التشفير داخل جهازك ولا يُحفظ مكشوفاً.</p>
-    </div>
+    <div class="noor-auth-badge"><span class="noor-auth-dot"></span><span id="lockMode">تهيئة النظام</span></div>
+    <p class="noor-lock__msg" id="lockMsg" role="status" aria-live="polite">جارٍ تجهيز مساحة العمل…</p>
   </div>
 </section>
 
