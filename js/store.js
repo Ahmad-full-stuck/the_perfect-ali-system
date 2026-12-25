@@ -1822,7 +1822,7 @@
       var periodState = today < start ? 'before' : (today > end ? 'ended' : 'active');
       var elapsedDays = periodState === 'before' ? 0 : Math.min(durationDays, Math.max(0, dayDiff(start, today) + 1));
       var daysToStart = periodState === 'before' ? Math.max(0, dayDiff(today, start)) : 0;
-      var remainingDays = periodState === 'before' ? durationDays : (periodState === 'ended' ? 0 : Math.max(1, dayDiff(today, end) + 1));
+      var remainingDays = periodState === 'before' ? durationDays : (periodState === 'ended' ? 0 : Math.max(0, dayDiff(today, end)));
       return {
         id: g.id, value_id: g.value_id || null, value_name: v ? v.name : '',
         title: g.title, why: g.why || '', measure: g.measure || '',
