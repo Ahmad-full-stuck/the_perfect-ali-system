@@ -37,7 +37,7 @@
       ? 'احتفظ بعبارة المرور الجديدة؛ فهي تحمي مفتاح تشفير بياناتك.'
       : 'يُفك مفتاح التشفير داخل جهازك ولا يُحفظ مكشوفاً.';
     $('lockInput').minLength = setup ? 14 : 1;
-    document.title = setup ? 'إنشاء خزنة جديدة — نُور' : 'فتح الخزنة — نُور';
+    document.title = setup ? 'إنشاء خزنة جديدة — رِباط' : 'فتح الخزنة — رِباط';
     message('', false);
   }
   function addPasswordToggle(id) {
