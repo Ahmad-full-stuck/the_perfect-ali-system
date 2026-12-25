@@ -169,7 +169,7 @@
     var el = $('#top-clock');
     if (!el) return;
     var d = new Date();
-    el.textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+    el.textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
 
   function challengeCard() {
