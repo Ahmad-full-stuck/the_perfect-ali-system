@@ -70,7 +70,7 @@
     var el = document.getElementById('noorAiChat');
     if (!el) return;
     if (chatState.agent !== 'auto' && (!AI.AGENTS[chatState.agent] || !AI.getAgent(chatState.agent).enabled)) chatState.agent = 'auto';
-    var agentId = chatState.agent === 'auto' ? null : chatState.agent;
+    var agentId = chatState.agent === 'auto' ? 'daleel' : chatState.agent;
     var msgs = agentId ? AI.getMessages(agentId) : [];
     var proposals = AI.getProposals('pending');
     var body = msgs.length ? msgs.map(function (m) {
@@ -80,7 +80,7 @@
         '<div class="noor-ai-msg-text">' + esc(m.content) + '</div></div>';
     }).join('') :
       '<div class="noor-ai-empty"><strong>ابدأ محادثتك مع المساعدين</strong>' +
-      '<p>اختر مساعداً أو اترك التوجيه للدليل. بدون مفتاح، النظام يعمل كاملاً لكن التوليد يتطلب خدمة الخادم.</p></div>';
+      '<p>اختر مساعداً أو اترك التوجيه للدليل. يعمل الدليل بالنموذج المدمج، ويمكن لكل مساعد استخدام مفتاحه المحلي المستقل عند اختيار نموذج OpenRouter.</p></div>';
 
     var propHtml = proposals.map(proposalCardHTML).join('');
 
@@ -215,7 +215,7 @@
       '<div class="noor-ai-msg from-agent pending"><div class="noor-ai-msg-meta">…</div>' +
       '<div class="noor-ai-msg-text">جارٍ التوليد وقراءة ما سمحت به من سجلات النظام</div></div>');
     Promise.resolve(request).then(function (res) {
-      if (agentSel === 'auto' && res.agent) chatState.agent = res.agent;
+      if (agentSel === 'auto' && res.agent && res.agent !== 'daleel') chatState.agent = res.agent;
       renderChat();
       var b = document.getElementById('noorAiBody');
       if (b) b.scrollTop = b.scrollHeight;
@@ -266,7 +266,7 @@
         '<button type="button" class="btn btn-sm btn-ghost" data-agent-edit="' + esc(id) + '">تخصيص</button></div></article>';
     }).join('');
     content.innerHTML = '<div class="page-head"><div><h2 class="page-title">المساعد الشخصي</h2>' +
-      '<p class="page-sub">مساعدون متخصصون؛ لكل مساعد إعداداته ومفتاح تشغيل مستقل.</p></div>' +
+      '<p class="page-sub">لكل مساعد وصف وموجّه ونموذج ومفتاح OpenRouter مستقل يُحفظ مشفّراً على هذا الجهاز.</p></div>' +
       '<button type="button" class="btn btn-ghost" id="noor-agent-settings">إعدادات الاتصال</button></div>' +
       '<div class="noor-agents-intro"><strong>الدليل</strong><span>الموجّه الداخلي يختار المساعد المناسب تلقائياً، ولا يحتاج إلى مفتاح تشغيل مستقل.</span></div>' +
       '<div class="noor-agents-grid">' + cards + '</div>';
@@ -438,6 +438,10 @@
         '<textarea class="input" id="ai-prompt-' + id + '" rows="4" placeholder="اترك فارغاً لاستخدام الموجّه الافتراضي">' +
         esc(a.prompt || '') + '</textarea></div>' +
         '<div class="field"><label>أدوات القراءة المتاحة</label><div class="noor-ai-tools">' + toolsHtml + '</div></div>' +
+        '<div class="field"><label>مفتاح OpenRouter الخاص بهذا المساعد</label>' +
+        '<input type="password" class="input" id="ai-key-' + id + '" autocomplete="off" spellcheck="false" placeholder="sk-or-… (اتركه فارغاً إن كان محفوظاً)">' +
+        '<small class="muted" id="ai-key-status-' + id + '" data-agent-key-status="' + id + '">يُحفظ مشفّراً على هذا الجهاز ولا يُرسل إلى خادم رِباط.</small>' +
+        '<button type="button" class="btn btn-xs btn-ghost" data-clear-agent-key="' + id + '">حذف مفتاح هذا المساعد</button></div>' +
         '<div class="field"><label>متى يستعين بمساعد آخر</label><select class="input" id="ai-del-' + id + '">' + delOpts + '</select></div>' +
         '<button type="button" class="btn btn-sm" data-save-agent="' + id + '">حفظ تخصيص المساعد</button></details>';
     }).join('');
@@ -451,7 +455,7 @@
 
     return '<div class="noor-ai-settings">' +
       '<h3 class="noor-ai-set-title">الذكاء الاصطناعي والمساعدون الشخصيون</h3>' +
-      '<div class="noor-ai-privacy">يعمل النموذج المدمج في Cloudflare دون تسجيل دخول أو مفتاح خارجي. مفتاح OpenRouter خيار إضافي فقط، ويُحفظ على الخادم ولا يُخزَّن في المتصفح.</div>' +
+      '<div class="noor-ai-privacy">يعمل نموذج Cloudflare المدمج دون تسجيل دخول أو مفتاح. عند اختيار نموذج OpenRouter، يُستخدم المفتاح الخاص بكل مساعد ويُحفظ مشفّراً محلياً على هذا الجهاز فقط؛ لا يُرسل إلى خادم رِباط ولا يُشارك بين المساعدين. المفتاح مرتبط بهذا المتصفح ولن ينتقل تلقائياً إلى جهاز آخر.</div>' +
       '<div class="noor-ai-privacy" id="ai-font-status"></div>' +
       '<div class="noor-ai-privacy"><label class="noor-ai-consent"><input type="checkbox" id="ai-data-consent"' + (c.dataContextApproved ? ' checked' : '') + '>' +
         '<span><b>أسمح للمساعدين بقراءة بيانات رِباط اللازمة للطلب.</b><small>عند التفعيل، تُرسل مقتطفات من الأقسام التي تسمح بها لكل مساعد إلى مزود النموذج لمعالجة طلبك. يمكنك إيقاف ذلك في أي وقت. لا تُرسل كلمات المرور أو مفاتيح الخزنة.</small></span></label></div>' +
@@ -459,12 +463,8 @@
       '<div class="noor-ai-set-sec"><h4>الاتصال والنموذج</h4>' +
         '<div class="field"><label>عنوان خادمك (اختياري — لاستضافة بخادم خاص)</label>' +
         '<input type="text" class="input" id="ai-server" dir="ltr" placeholder="اتركه فارغًا للمسار النسبي /api/ai" value="' + esc((c && c.serverUrl) || '') + '"></div>' +
-        '<div class="field"><label>مفتاح OpenRouter اختياري — يحتاج جلسة موثوقة لإضافته</label>' +
-        '<div class="meta-line"><input type="password" class="input" id="ai-key" placeholder="sk-or-…" autocomplete="off">' +
-        '<button type="button" class="btn btn-sm" id="ai-key-send">إرسال إلى الخادم</button></div>' +
-        '<p class="muted" id="ai-key-msg"></p></div>' +
         '<div class="field"><label>النموذج</label><select class="input" id="ai-model">' + models + '</select>' +
-        '<p class="noor-ai-model-help">النموذج الافتراضي Llama 3.1 8B يعمل عبر Workers AI المدمج، ويدعم أدوات النظام دون مفتاح OpenRouter أو تسجيل دخول. قراءة بيانات خزنتك تبقى متوقفة حتى تمنح إذن المشاركة، وكل تعديل ينتظر موافقتك.</p>' +
+        '<p class="noor-ai-model-help">النموذج المدمج يعمل دون مفتاح. نماذج OpenRouter تحتاج مفتاحاً مستقلاً في إعدادات كل مساعد؛ والنماذج المدفوعة تحتاج موافقتك. قراءة بيانات الخزنة تبقى متوقفة حتى تمنح إذن المشاركة، وكل تعديل ينتظر موافقتك.</p>' +
         '<label class="noor-ai-paid"><input type="checkbox" id="ai-paid"' + (c.paidApproved ? ' checked' : '') + '>' +
         'أوافق صراحةً استخدام نموذج مدفوع (يُطبَّق فقط عند اختيار نموذج مدفوع)</label></div>' +
         '<div class="meta-line"><button type="button" class="btn btn-sm btn-ghost" id="ai-test">اختبار الاتصال</button>' +
@@ -511,23 +511,20 @@
     AI.serverStatus().then(function (s) {
       if (!statusEl) return;
       statusEl.textContent = s.ok
-        ? 'الخادم متاح ✓' + (s.data && s.data.keyConfigured ? ' — المفتاح مُكوَّن' : ' — أدخل المفتاح')
+        ? (s.data && s.data.workersAIAvailable ? 'الخادم متاح ✓ — النموذج المدمج جاهز دون مفتاح' : 'الخادم متاح ✓ — تحقق من إعداد مزود النموذج')
         : 'الخادم غير متاح على هذه الاستضافة (GitHub Pages لا يشغّل الخوادم) — استخدم النسخة المحلية أو استضافة بدعم الخوادم';
     });
-    var keySend = document.getElementById('ai-key-send');
-    if (keySend) keySend.addEventListener('click', function () {
-      var v = document.getElementById('ai-key').value.trim();
-      var msg = document.getElementById('ai-key-msg');
-      if (!v) { msg.textContent = 'اكتب المفتاح أولاً.'; return; }
-      AI.sendKeyToServer(v).then(function (r) {
-        if (r.ok && r.data && r.data.stored) {
-          msg.textContent = 'حُفظ المفتاح في الخادم ✓ (لن يبقى في المتصفح).';
-          document.getElementById('ai-key').value = '';
-        } else if (r.ok) {
-          msg.textContent = 'الخادم يستقبل المفتاح في هذه الجلسة فقط — الأفضل ضبطه كمتغير بيئة في الخادم (OPENROUTER_API_KEY).';
-        } else {
-          msg.textContent = 'تعذّر الإرسال — الخادم غير متاح على هذه الاستضافة. المفتاح لم يُخزَّن محلياً.';
-        }
+    $$('[data-agent-key-status]',body).forEach(function(status){
+      var id=status.getAttribute('data-agent-key-status');
+      AI.hasAgentKey(id).then(function(hasKey){
+        if(status.isConnected) status.textContent=hasKey?'يوجد مفتاح محفوظ مشفّراً لهذا المساعد على هذا الجهاز.':'لا يوجد مفتاح محفوظ لهذا المساعد. يمكنه استخدام النموذج المدمج دون مفتاح.';
+      });
+    });
+    $$('[data-clear-agent-key]',body).forEach(function(button){
+      button.addEventListener('click',function(){
+        AI.clearAgentKey(button.getAttribute('data-clear-agent-key')).then(function(result){
+          toastLocal(result.ok?'حُذف مفتاح هذا المساعد من هذا الجهاز.':result.reason);openSettingsAgain();
+        });
       });
     });
     var test = document.getElementById('ai-test');
@@ -535,26 +532,29 @@
       var st = document.getElementById('ai-status');
       st.textContent = 'جارٍ الاختبار…';
       AI.serverStatus().then(function (s) {
-        st.textContent = s.ok ? '✓ الخادم متاح' : '✗ الخادم غير متاح';
+        st.textContent = s.ok ? (s.data && s.data.workersAIAvailable ? '✓ خادم رِباط والنموذج المدمج متاحان' : '✓ خادم رِباط متاح') : '✗ الخادم غير متاح';
       });
     });
     $$('[data-save-agent]', body).forEach(function (b) {
       b.addEventListener('click', function () {
-        var id = b.dataset.saveAgent;
-        /* أدوات هذا المساعد فقط من داخل بياناته */
-        var box = b.closest('.noor-ai-agent-ed');
+        var id = b.dataset.saveAgent, box = b.closest('.noor-ai-agent-ed');
         var myTools = $$('[data-tool]', box).filter(function (cb) { return cb.checked; })
           .map(function (cb) { return AI.TOOLS[Number(cb.dataset.tool)]; });
-        AI.setAgentProfile(id, {
-          name: document.getElementById('ai-name-' + id).value,
-          desc: document.getElementById('ai-desc-' + id).value,
-          prompt: document.getElementById('ai-prompt-' + id).value.trim() || null,
-          model: document.getElementById('ai-model-' + id).value,
-          tools: myTools.length ? myTools : AI.TOOLS.slice(),
-          delegate: document.getElementById('ai-del-' + id).value
+        var keyInput = document.getElementById('ai-key-' + id), enteredKey = keyInput ? keyInput.value.trim() : '';
+        (enteredKey ? AI.setAgentKey(id, enteredKey) : Promise.resolve({ ok: true })).then(function(keyResult) {
+          if (!keyResult.ok) { toastLocal(keyResult.reason || 'تعذر حفظ مفتاح هذا المساعد.'); return; }
+          var saved = AI.setAgentProfile(id, {
+            name: document.getElementById('ai-name-' + id).value,
+            desc: document.getElementById('ai-desc-' + id).value,
+            prompt: document.getElementById('ai-prompt-' + id).value.trim() || null,
+            model: document.getElementById('ai-model-' + id).value,
+            tools: myTools.length ? myTools : AI.TOOLS.slice(),
+            delegate: document.getElementById('ai-del-' + id).value
+          });
+          if (!saved.ok) { toastLocal(saved.reason || 'تعذر حفظ إعدادات المساعد.'); return; }
+          toastLocal('حُفظ تخصيص المساعد ومفتاحه المحلي المشفّر إن أُدخل.');
+          openSettingsAgain();
         });
-        toastLocal('حُُفظ تخصيص المساعد — تعديلاته لا يتجاوز ضوابط الموافقة وصلاحيات الكتابة.');
-        openSettingsAgain();
       });
     });
     var critAdd = document.getElementById('ai-crit-add');
