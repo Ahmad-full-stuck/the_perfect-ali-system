@@ -21,7 +21,7 @@
     journal:  { title: 'التدوين', desc: 'يوميات، مشاعر، قرارات، أفكار، وتجميع معرفة' },
     library:  { title: 'المكتبة', desc: 'مصادرك ومراجعك الشخصية المرتبطة بالمشاريع' },
     archive:  { title: 'الأرشيف', desc: 'كل ما أرشفته من مهام ومشاريع وأهداف وقيم' },
-    experiences: { title: 'التجارب', desc: 'تجاربك وتصنيفاتها، مرتبطة بالأهداف أو مستقلة' },
+    assistants: { title: 'المساعد الشخصي', desc: 'مساعدون متخصصون — محادثة وتخصيص مستقل لكل مساعد' },
   };
 
   function esc(s) {
@@ -119,11 +119,11 @@
 
   function go(page) {
     closeModal();
+    if (page === 'experiences') { state.journalView = 'experiences'; page = 'journal'; }
     state.page = page;
-    document.body.dataset.page = page; /* الصفحة الحالية — لتخصيص الهوية البصرية */
-    var navPage = page === 'experiences' ? 'journal' : page; /* التجارب فرع من التدوين */
-    $$('.nav-item').forEach(function (b) {
-      var on = b.dataset.page === navPage;
+    document.body.dataset.page = page;
+    $('.nav-item').forEach(function (b) {
+      var on = b.dataset.page === page;
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
@@ -133,10 +133,11 @@
     var render = {
       today: renderToday, vision: renderVision, projects: renderProjects, timer: renderTimer,
       stats: renderStats, journal: renderJournal, library: renderLibrary, archive: renderArchive,
-      experiences: renderExperiences
+      assistants: renderAssistants
     }[page];
     $('#content').innerHTML = '<div class="loading">جارٍ التحميل…</div>';
-    try { render(); } catch (e) { $('#content').innerHTML = '<div class="error-box">' + esc(e.message) + '</div>'; }
+    try { if (typeof render === 'function') render(); else renderToday(); }
+    catch (e) { $('#content').innerHTML = '<div class="error-box">' + esc(e.message) + '</div>'; }
     updateTop();
     if (page !== 'timer') stopTimerTicking();
   }
@@ -156,6 +157,14 @@
       }
     }
   }
+  function renderAssistants() {
+    if (global.NoorAIUI && typeof global.NoorAIUI.renderAssistantsPage === 'function') {
+      global.NoorAIUI.renderAssistantsPage();
+      return;
+    }
+    $('#content').innerHTML = '<div class="empty-box"><strong>المساعدون الشخصيون</strong><p>يجري تحميل واجهة المساعدين. أعد فتح هذا القسم بعد لحظة.</p></div>';
+  }
+
   function updateClock() {
     var el = $('#top-clock');
     if (!el) return;
@@ -449,310 +458,280 @@
   /* ================= الرؤية ================= */
   function renderVision() {
     var values = S.getValues(), goals = S.getGoals();
-    var html = '<div class="page-head"><div><h2 class="page-title">القيم والأهداف</h2>' +
-      '<p class="page-sub">القيم هي ما تريد أن تتصف به؛ الأهداف هي الطريق إليها.</p></div>' +
-      '<div><button class="btn btn-ghost" onclick="NoorApp.openValue()">+ قيمة</button> ' +
-      '<button class="btn" onclick="NoorApp.openGoal()">+ هدف</button></div></div>';
+    var buckets = projectSections();
+    var projects = buckets.active.concat(buckets.queued, buckets.outside, buckets.done);
+    var projectsByGoal = Object.create(null);
+    projects.forEach(function (project) {
+      var key = String(project.goal_id || '');
+      if (!projectsByGoal[key]) projectsByGoal[key] = [];
+      projectsByGoal[key].push(project);
+    });
+    function projectHTML(project) {
+      var pt = projectTypeInfo(project.type), tasks = project.tasks || [];
+      var done = tasks.filter(function (task) { return !!task.completed_at; }).length;
+      var total = tasks.length, label = project._stage_label || (project.completed_at ? 'منجز' : 'محفوظ');
+      return '<article class="vision-project-row"><div class="vision-project-main"><span class="vision-project-type">' + esc(pt.icon) + '</span>' +
+        '<div class="vision-project-copy"><strong>' + esc(project.name) + '</strong><span class="muted">' +
+        esc(pt.title) + ' · ' + done + ' من ' + total + ' مهمة · ' + esc(label) + '</span></div></div>' +
+        '<div class="vision-project-actions"><button class="btn btn-xs btn-ghost" onclick="NoorApp.openProjectTasks(' + jsString(project.id) + ')">المهام</button>' +
+        '<button class="btn btn-xs btn-ghost" onclick="NoorApp.openProject(' + jsString(project.id) + ')">تعديل</button>' +
+        '<button class="btn btn-xs btn-ghost" onclick="NoorApp.openProjectTask(' + jsString(project.id) + ',null)">+ مهمة</button></div></article>';
+    }
+    function goalHTML(goal) {
+      var linked = projectsByGoal[String(goal.id)] || [];
+      var projectMarkup = linked.length ? linked.map(projectHTML).join('') :
+        '<div class="vision-inline-empty">لا توجد مشاريع لهذا الهدف بعد.</div>';
+      return '<section class="vision-goal-card" data-goal-card="' + esc(goal.id) + '">' +
+        '<div class="vision-goal-head"><div class="vision-goal-copy"><span class="vision-kicker">هدف</span><strong>' + esc(goal.title) + '</strong>' +
+        (goal.why ? '<p>' + nl2br(goal.why) + '</p>' : '') + '<div class="vision-goal-meta">' +
+        (goal.start_date ? '<span>' + esc(goal.start_date) + ' — ' + esc(goal.end_date) + '</span>' : '') +
+        '<span>' + esc(goal.duration_days) + ' يوم</span><span>' + (goal.schedule_mode === 'duration' ? 'تلقائي' : 'يدوي') + '</span>' +
+        (goal.last_score == null ? '' : '<span>آخر تقييم ' + esc(goal.last_score) + '%</span>') + '</div>' +
+        (goal.measure ? '<div class="vision-goal-measure"><b>معيار الإنجاز</b><span>' + nl2br(goal.measure) + '</span></div>' : '') +
+        '</div><div class="vision-goal-actions"><button class="btn btn-xs btn-ghost" onclick="NoorApp.openGoalEval(' + jsString(goal.id) + ')">تقييم</button>' +
+        '<button class="icon-btn" onclick="NoorApp.openGoal(' + jsString(goal.id) + ')" aria-label="تعديل الهدف">✎</button>' +
+        '<button class="icon-btn danger" onclick="NoorApp.archiveGoal(' + jsString(goal.id) + ')" aria-label="أرشفة الهدف">✕</button></div></div>' +
+        '<div class="vision-goal-projects"><div class="vision-projects-head"><strong>مشاريع هذا الهدف <span>' + linked.length + '</span></strong>' +
+        '<button class="btn btn-xs btn-ghost" onclick="NoorApp.openProject(null,' + jsString(goal.id) + ')">+ مشروع</button></div>' +
+        projectMarkup + '</div></section>';
+    }
+    var html = '<div class="page-head"><div><h2 class="page-title">الرؤية</h2><p class="page-sub">كل قيمة تضم أهدافها، وكل هدف يضم مشاريعه ومهامها — من سجل واحد مترابط.</p></div>' +
+      '<div class="page-actions"><button class="btn btn-ghost" onclick="NoorApp.openGoal()">+ هدف مستقل</button><button class="btn" onclick="NoorApp.openValue()">+ قيمة جديدة</button></div></div>';
 
-    html += '<div class="card"><div class="card-head"><span class="card-title">القيم</span><span class="count">' + values.length + '</span></div><div class="card-body">';
-    html += values.length ? values.map(function (v) {
-      return '<div class="list-row"><div class="main"><strong>' + esc(v.name) + '</strong>' +
-        (v.notes ? '<div class="muted">' + nl2br(v.notes) + '</div>' : '') + '</div>' +
-        '<span class="chip chip-auto">' + goals.filter(function (g) { return String(g.value_id) === String(v.id); }).length + ' هدف</span>' +
-        '<div class="mini-actions"><button class="icon-btn" onclick="NoorApp.openValue(' + jsString(v.id) + ')">✎</button>' +
-        '<button class="icon-btn danger" onclick="NoorApp.archiveValue(' + jsString(v.id) + ')">✕</button></div></div>';
-    }).join('') : '<div class="empty-box"><strong>لا توجد قيم بعد</strong><p>ابدأ بما تريد أن يُقال عنك.</p></div>';
-    html += '</div></div>';
+    if (values.length) {
+      html += values.map(function (value) {
+        var valueEnd = S.addDays(value.start_date, Math.max(1, Number(value.duration_days) || 1) - 1);
+        var ownGoals = value.goals || [];
+        var goalMarkup = ownGoals.length ? ownGoals.map(goalHTML).join('') :
+          '<div class="vision-inline-empty">لم تضف أهدافاً لهذه القيمة بعد. أضف أول هدف ليظهر هنا مع مشاريعه وتوزيعه الزمني.</div>';
+        return '<section class="card vision-value-card" data-value-id="' + esc(value.id) + '">' +
+          '<div class="card-head vision-value-head"><div class="vision-value-title"><span class="vision-kicker">قيمة</span><strong>' + esc(value.name) + '</strong>' +
+          '<span class="muted">' + esc(value.start_date) + ' — ' + esc(valueEnd) + ' · ' + esc(value.duration_days) + ' يوم</span></div>' +
+          '<div class="vision-value-actions"><button class="btn btn-sm btn-ghost" onclick="NoorApp.openGoal(null,' + jsString(value.id) + ')">+ هدف</button>' +
+          '<button class="icon-btn" onclick="NoorApp.openValue(' + jsString(value.id) + ')">✎</button>' +
+          '<button class="icon-btn danger" onclick="NoorApp.archiveValue(' + jsString(value.id) + ')">✕</button></div></div>' +
+          '<div class="card-body vision-value-body">' + (value.notes ? '<p class="vision-value-notes">' + nl2br(value.notes) + '</p>' : '') +
+          '<div class="vision-goals-head"><strong>الأهداف التابعة <span>' + ownGoals.length + '</span></strong>' +
+          (ownGoals.length ? '<button class="btn btn-xs btn-ghost" onclick="NoorApp.distributeValueGoals(' + jsString(value.id) + ')">توزيع أهداف القيمة تلقائياً</button>' : '') +
+          '</div>' + goalMarkup + goalTimeline(ownGoals, value.id, value.start_date, value.duration_days) + '</div></section>';
+      }).join('');
+    } else {
+      html += '<div class="card"><div class="empty-box"><strong>ابدأ بتعريف قيمك</strong><p>أضف القيمة أولاً، ثم أضف أهدافها ومشاريع كل هدف.</p>' +
+        '<button class="btn" onclick="NoorApp.openValue()">+ إضافة قيمة</button></div></div>';
+    }
+    var assigned = Object.create(null);
+    values.forEach(function (value) { (value.goals || []).forEach(function (goal) { assigned[String(goal.id)] = true; }); });
+    var unassigned = goals.filter(function (goal) { return !assigned[String(goal.id)]; });
+    if (unassigned.length) {
+      html += '<section class="card vision-orphan-section"><div class="card-head"><strong class="card-title">أهداف غير مرتبطة بقيمة</strong><span class="count">' + unassigned.length + '</span></div>' +
+        '<div class="card-body"><p class="muted">بقيت هذه الأهداف محفوظة. يمكنك تعديلها وربطها بقيمة دون إنشاء سجل جديد.</p>' +
+        unassigned.map(goalHTML).join('') + goalTimeline(unassigned, '', '', 0) + '</div></section>';
+    }
+    var independent = projectsByGoal[''] || [];
+    if (independent.length) {
+      html += '<section class="card vision-independent-projects"><div class="card-head"><strong class="card-title">مشاريع مستقلة</strong><span class="count">' + independent.length + '</span></div>' +
+        '<div class="card-body"><p class="muted">مشاريع محفوظة دون ربطها بهدف، وتبقى ضمن السجل نفسه في قسم المشاريع والتدوين.</p>' +
+        independent.map(projectHTML).join('') + '</div></section>';
+    }
 
-    html += '<div class="card"><div class="card-head"><span class="card-title">الأهداف</span><span class="count">' + goals.length + '</span></div><div class="card-body">';
-    html += goals.length ? goals.map(function (g) {
-      return '<div class="list-row goal-summary-row"><div class="main"><strong>' + esc(g.title) + '</strong>' +
-        '<div class="muted">' + (g.value_name ? 'قيمة: ' + esc(g.value_name) + ' — ' : '') +
-        (g.why ? 'لماذا: ' + esc(g.why) + ' — ' : '') +
-        (g.measure ? 'معايير: ' + nl2br(g.measure) + ' — ' : '') +
-        'المدة: ' + esc(g.duration_days) + ' يوم · ' + (g.schedule_mode === 'duration' ? 'توزيع تلقائي' : 'مدى يدوي') +
-        (g.last_score == null ? '' : ' · آخر تقييم: ' + esc(g.last_score) + '%') + '</div></div>' +
-        '<span class="chip chip-proj">' + esc(g.projects || 0) + ' مشروع</span>' +
-        '<div class="mini-actions"><button class="btn btn-sm btn-ghost" onclick="NoorApp.openGoalEval(' + jsString(g.id) + ')">تقييم</button>' +
-        '<button class="icon-btn" aria-label="تعديل الهدف" onclick="NoorApp.openGoal(' + jsString(g.id) + ')">✎</button>' +
-        '<button class="icon-btn danger" aria-label="أرشفة الهدف" onclick="NoorApp.archiveGoal(' + jsString(g.id) + ')">✕</button></div></div>';
-    }).join('') : '<div class="empty-box"><strong>لا توجد أهداف بعد</strong><p>اربط كل هدف بقيمة وحدد معيار إنجازه.</p></div>';
-    html += '</div></div>';
-
-    html += goalTimeline(goals);
-
-    html += '<div class="card"><div class="card-head"><span class="card-title">العادات المتكررة</span>' +
-      '<button class="btn btn-sm" onclick="NoorApp.openHabit()">+ عادة</button></div><div class="card-body">' +
-      S.getHabits().map(function (h) {
+    /* بقية قسم الرؤية الأصلية باقية: العادات والحواجز والتحديات والتقييمات ومهام العطلة. */
+    var habits = S.getHabits();
+    html += '<section class="card"><div class="card-head"><span class="card-title">العادات المتكررة</span><button class="btn btn-sm" onclick="NoorApp.openHabit()">+ عادة</button></div><div class="card-body">' +
+      (habits.length ? habits.map(function (h) {
         return '<div class="list-row"><div class="main"><strong>' + esc(h.title) + '</strong><div class="muted">' + esc(daysLabel(h.days)) + '</div></div>' +
           '<div class="mini-actions"><button class="icon-btn" onclick="NoorApp.openHabit(' + jsString(h.id) + ')">✎</button>' +
           '<button class="icon-btn danger" onclick="NoorApp.archiveHabit(' + jsString(h.id) + ')">✕</button></div></div>';
-      }).join('') || '<div class="muted">لا توجد عادات بعد.</div>' + '</div></div>';
+      }).join('') : '<div class="muted">لا توجد عادات بعد.</div>') + '</div></section>';
 
-    html += '<div class="card"><div class="card-head"><span class="card-title">كسر الحدود</span>' +
-      '<button class="btn btn-sm" onclick="NoorApp.openBarrierHost()">+ حاجز</button></div><div class="card-body">' +
-      S.getBarriers().map(function (b) {
-        return '<div class="list-row"><div class="main"><strong>' + esc(b.title) + '</strong>' +
-          '<div class="muted">المتبقي من المهام: ' + b.remaining + '</div></div>' +
+    var barriers = S.getBarriers();
+    html += '<section class="card"><div class="card-head"><span class="card-title">كسر الحدود</span><button class="btn btn-sm" onclick="NoorApp.openBarrierHost()">+ حاجز</button></div><div class="card-body">' +
+      (barriers.length ? barriers.map(function (b) {
+        return '<div class="vision-barrier-block"><div class="list-row"><div class="main"><strong>' + esc(b.title) + '</strong><div class="muted">المتبقي من المهام: ' + b.remaining + '</div></div>' +
           '<button class="btn btn-sm" onclick="NoorApp.openBarrierTask(' + jsString(b.id) + ')">+ مهمة</button></div>' +
-          b.tasks.map(function (t) {
-            return '<div class="list-row" style="padding-right:30px"><div class="main"><strong>' + esc(t.title) + '</strong>' +
-              '<div class="muted">' + esc(t.category) + ' — ' + esc(t.cycle) + (t.reminder ? ' — تذكير: ' + esc(t.reminder) : '') + '</div></div>' +
+          (b.tasks || []).map(function (t) {
+            return '<div class="list-row vision-barrier-task"><div class="main"><strong>' + esc(t.title) + '</strong><div class="muted">' + esc(t.category) + ' — ' + esc(t.cycle) +
+              (t.reminder ? ' — تذكير: ' + esc(t.reminder) : '') + '</div></div>' +
               (t.used_at ? '<button class="btn btn-sm btn-ghost" onclick="NoorApp.resetBarrierTask(' + jsString(t.id) + ')">إعادة</button>' :
                 '<button class="btn btn-sm" onclick="NoorApp.useBarrierTask(' + jsString(t.id) + ')">استخدم</button>') + '</div>';
-          }).join('');
-      }).join('') || '<div class="muted">لا توجد حواجز بعد.</div>' + '</div></div>';
+          }).join('') + '</div>';
+      }).join('') : '<div class="muted">لا توجد حواجز بعد.</div>') + '</div></section>';
 
     html += challengeCard();
+    var evaluations = S.getGoalEvals().slice(0, 10);
+    html += '<section class="card"><div class="card-head"><span class="card-title">تقييمات الأهداف</span><button class="btn btn-sm" onclick="NoorApp.openGoalEval()">+ تقييم</button></div><div class="card-body">' +
+      (evaluations.length ? evaluations.map(function (e) {
+        var goal = goals.find(function (g) { return String(g.id) === String(e.goal_id); });
+        return '<div class="list-row"><div class="main"><strong>' + esc(goal ? goal.title : 'هدف مؤرشف') + '</strong><div class="muted">' +
+          esc(e.date) + (e.notes ? ' — ' + esc(e.notes) : '') + '</div></div><span class="chip chip-ok">' + esc(e.score) + '%</span></div>';
+      }).join('') : '<div class="muted">لا توجد تقييمات بعد.</div>') + '</div></section>';
 
-    html += '<div class="card"><div class="card-head"><span class="card-title">تقييمات الأهداف</span>' +
-      '<button class="btn btn-sm" onclick="NoorApp.openGoalEval()">+ تقييم</button></div><div class="card-body">' +
-      S.getGoalEvals().slice(0, 10).map(function (e) {
-        var g = goals.find(function (x) { return String(x.id) === String(e.goal_id); });
-        return '<div class="list-row"><div class="main"><strong>' + esc(g ? g.title : 'هدف مؤرشف') + '</strong>' +
-          '<div class="muted">' + esc(e.date) + (e.notes ? ' — ' + esc(e.notes) : '') + '</div></div>' +
-          '<span class="chip chip-ok">' + e.score + '%</span></div>';
-      }).join('') || '<div class="muted">لا توجد تقييمات بعد. سجل نسبة التحقق بعد انتهاء مدة الهدف.</div>' + '</div></div>';
-
-    html += '<div class="card"><div class="card-head"><span class="card-title">مهام يوم العطلة</span>' +
-      '<button class="btn btn-sm" onclick="NoorApp.openRestTask()">+ مهمة</button></div><div class="card-body">' +
-      S.getRestTasks().map(function (r) {
-        return '<div class="list-row"><div class="main"><strong>' + esc(r.title) + '</strong></div>' +
-          '<button class="icon-btn danger" onclick="NoorApp.archiveRestTask(' + jsString(r.id) + ')">✕</button></div>';
-      }).join('') || '<div class="muted">لا توجد مهام للعطلة بعد.</div>' + '</div></div>';
+    var restTasks = S.getRestTasks();
+    html += '<section class="card"><div class="card-head"><span class="card-title">مهام يوم العطلة</span><button class="btn btn-sm" onclick="NoorApp.openRestTask()">+ مهمة</button></div><div class="card-body">' +
+      (restTasks.length ? restTasks.map(function (t) {
+        return '<div class="list-row"><div class="main"><strong>' + esc(t.title) + '</strong></div><button class="icon-btn danger" onclick="NoorApp.archiveRestTask(' + jsString(t.id) + ')">✕</button></div>';
+      }).join('') : '<div class="muted">لا توجد مهام للعطلة بعد.</div>') + '</div></section>';
 
     $('#content').innerHTML = html;
     bindGoalDnD();
   }
-  function goalTimeline(goals) {
-    if (!goals.length) {
-      return '<div class="card goal-timeline"><div class="card-head"><span class="card-title">التوزيع الزمني للأهداف</span></div><div class="card-body"><div class="empty-box"><strong>ابدأ بتوزيع أهدافك</strong><p>يمكنك تحديد مدة يوزعها رِباط تلقائياً، أو اختيار فترة زمنية بنفسك.</p></div></div></div>';
-    }
-    var ordered = goals.slice().sort(function (a, b) {
-      return Number(a.sort || 0) - Number(b.sort || 0) || String(a.start_date).localeCompare(String(b.start_date));
-    });
-    var starts = ordered.map(function (g) { return g.start_date || S.todayStr(); }).sort();
+  function goalTimeline(goals, valueId, valueStart, valueDuration) {
+    var groupId = valueId || '';
+    if (!goals.length) return '<div class="goal-timeline goal-timeline-empty" data-value-id="' + esc(groupId) + '">سيظهر التوزيع الزمني هنا بعد إضافة الأهداف.</div>';
+    var ordered = goals.slice().sort(function (a, b) { return Number(a.sort || 0) - Number(b.sort || 0) || String(a.start_date).localeCompare(String(b.start_date)); });
+    var starts = ordered.map(function (g) { return g.start_date || valueStart || S.todayStr(); }).sort();
     var ends = ordered.map(function (g) { return g.end_date || S.addDays(g.start_date || S.todayStr(), 6); }).sort();
-    var minDate = starts[0], maxDate = ends[ends.length - 1];
-    var startMs = new Date(minDate + 'T00:00:00Z').getTime();
-    var endMs = new Date(maxDate + 'T00:00:00Z').getTime();
+    var minDate = valueStart && valueStart < starts[0] ? valueStart : starts[0];
+    var maxDate = ends[ends.length - 1];
+    var valueEnd = valueStart && valueDuration ? S.addDays(valueStart, Math.max(1, Number(valueDuration) || 1) - 1) : '';
+    if (valueEnd && valueEnd > maxDate) maxDate = valueEnd;
+    var startMs = new Date(minDate + 'T00:00:00Z').getTime(), endMs = new Date(maxDate + 'T00:00:00Z').getTime();
     var totalDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
     var stepMonths = totalDays <= 120 ? 1 : (totalDays <= 730 ? 3 : 12);
-    var cursor = new Date(startMs);
-    cursor.setUTCDate(1);
-    if (stepMonths === 12) cursor.setUTCMonth(0);
-    else if (stepMonths === 3) cursor.setUTCMonth(Math.floor(cursor.getUTCMonth() / 3) * 3);
+    var cursor = new Date(startMs); cursor.setUTCDate(1);
+    if (stepMonths === 12) cursor.setUTCMonth(0); else if (stepMonths === 3) cursor.setUTCMonth(Math.floor(cursor.getUTCMonth() / 3) * 3);
     while (cursor.getTime() < startMs) cursor.setUTCMonth(cursor.getUTCMonth() + stepMonths);
     var ticks = [];
     for (var guard = 0; cursor.getTime() <= endMs && guard < 100; guard++) {
-      var tickMs = cursor.getTime();
-      var tickDate = cursor.getUTCFullYear() + '-' + String(cursor.getUTCMonth() + 1).padStart(2, '0') + '-01';
-      var label = stepMonths === 12
-        ? String(cursor.getUTCFullYear())
-        : (S.MONTHS ? S.MONTHS[cursor.getUTCMonth()] : String(cursor.getUTCMonth() + 1)) + ' ' + cursor.getUTCFullYear();
-      var position = (tickMs - startMs) / Math.max(1, endMs - startMs) * 100;
-      if (position > 1 && position < 99) {
-        ticks.push('<span class="goal-time-tick" style="left:' + position.toFixed(2) + '%">' + esc(label) + '</span>');
-      }
+      var label = stepMonths === 12 ? String(cursor.getUTCFullYear()) :
+        (S.MONTHS ? S.MONTHS[cursor.getUTCMonth()] : String(cursor.getUTCMonth() + 1)) + ' ' + cursor.getUTCFullYear();
+      var position = (cursor.getTime() - startMs) / Math.max(1, endMs - startMs) * 100;
+      if (position > 1 && position < 99) ticks.push('<span class="goal-time-tick" style="left:' + position.toFixed(2) + '%">' + esc(label) + '</span>');
       cursor.setUTCMonth(cursor.getUTCMonth() + stepMonths);
     }
-    var today = S.todayStr();
-    var todayMs = new Date(today + 'T00:00:00Z').getTime();
-    var todayLeft = (todayMs - startMs) / 86400000 / totalDays * 100;
-    var todayMarker = todayLeft >= 0 && todayLeft <= 100
-      ? '<i class="goal-today-marker" style="left:' + todayLeft.toFixed(3) + '%" aria-hidden="true"></i>' : '';
+    var todayMs = new Date(S.todayStr() + 'T00:00:00Z').getTime(), todayLeft = (todayMs - startMs) / 86400000 / totalDays * 100;
+    var todayMarker = todayLeft >= 0 && todayLeft <= 100 ? '<i class="goal-today-marker" style="left:' + todayLeft.toFixed(3) + '%" aria-hidden="true"></i>' : '';
+    var sortable = !!groupId;
     var lanes = ordered.map(function (g) {
-      var from = g.start_date || S.todayStr();
-      var to = g.end_date || S.addDays(from, 6);
+      var from = g.start_date || valueStart || S.todayStr(), to = g.end_date || S.addDays(from, 6);
       var offset = Math.max(0, Math.round((new Date(from + 'T00:00:00Z').getTime() - startMs) / 86400000));
       var length = Math.max(1, Math.round((new Date(to + 'T00:00:00Z').getTime() - new Date(from + 'T00:00:00Z').getTime()) / 86400000) + 1);
-      var left = Math.max(0, Math.min(100, offset / totalDays * 100));
-      var width = Math.max(0.6, Math.min(100 - left, length / totalDays * 100));
+      var left = Math.max(0, Math.min(100, offset / totalDays * 100)), width = Math.max(0.6, Math.min(100 - left, length / totalDays * 100));
       var mode = g.schedule_mode === 'duration' ? 'تلقائي' : 'يدوي';
-      var title = g.title + ' — ' + from + ' إلى ' + to + '، ' + length + ' يوم';
-      return '<div class="goal-time-row" data-goal-id="' + esc(g.id) + '">' +
-        '<div class="goal-time-label" draggable="true" tabindex="0" role="group" data-goal-order-handle aria-label="ترتيب الهدف ' + esc(g.title) + '، استخدم Alt مع السهمين للأعلى والأسفل">' +
-          '<span class="goal-order-grip" aria-hidden="true">⠿</span>' +
-          '<span class="goal-time-name"><strong>' + esc(g.title) + '</strong><small>' + esc(from) + ' — ' + esc(to) + ' · ' + length + ' يوم · ' + mode + '</small></span>' +
-          '<span class="goal-order-actions"><button type="button" data-goal-move="up" aria-label="تحريك ' + esc(g.title) + ' للأعلى" title="للأعلى">↑</button><button type="button" data-goal-move="down" aria-label="تحريك ' + esc(g.title) + ' للأسفل" title="للأسفل">↓</button></span>' +
-        '</div>' +
-        '<div class="goal-time-track" data-total-days="' + totalDays + '" dir="ltr">' + todayMarker +
-          '<button type="button" class="goal-time-bar" data-goal-id="' + esc(g.id) + '" data-start-date="' + esc(from) + '" data-duration-days="' + length + '"' +
-            ' style="left:' + left.toFixed(3) + '%;width:' + width.toFixed(3) + '%"' +
-            ' role="slider" aria-label="تحريك مدة الهدف ' + esc(g.title) + '"' +
-            ' aria-valuemin="0" aria-valuemax="' + Math.max(1, totalDays - length) + '" aria-valuenow="' + Math.max(0, offset) + '"' +
-            ' aria-valuetext="' + esc(from + ' إلى ' + to) + '" aria-keyshortcuts="ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight"' +
-            ' title="اسحب يميناً أو يساراً لتحريك المدة، أو استخدم الأسهم للتعديل">' +
-            '<span>' + esc(g.title) + '</span>' +
-          '</button>' +
-        '</div>' +
-      '</div>';
+      return '<div class="goal-time-row" data-goal-id="' + esc(g.id) + '"><div class="goal-time-label"' +
+        (sortable ? ' draggable="true" tabindex="0" role="group" data-goal-order-handle' : '') + ' aria-label="ترتيب الهدف ' + esc(g.title) + '">' +
+        (sortable ? '<span class="goal-order-grip" aria-hidden="true">⠿</span>' : '') +
+        '<span class="goal-time-name"><strong>' + esc(g.title) + '</strong><small>' + esc(from) + ' — ' + esc(to) + ' · ' + length + ' يوم · ' + mode + '</small></span>' +
+        (sortable ? '<span class="goal-order-actions"><button type="button" data-goal-move="up" aria-label="للأعلى">↑</button><button type="button" data-goal-move="down" aria-label="للأسفل">↓</button></span>' : '') +
+        '</div><div class="goal-time-track" data-total-days="' + totalDays + '" dir="ltr">' + todayMarker +
+        '<button type="button" class="goal-time-bar" data-goal-id="' + esc(g.id) + '" data-start-date="' + esc(from) + '" data-duration-days="' + length + '"' +
+        ' style="left:' + left.toFixed(3) + '%;width:' + width.toFixed(3) + '%" role="slider" aria-label="تحريك مدة الهدف ' + esc(g.title) + '"' +
+        ' aria-valuemin="0" aria-valuemax="' + Math.max(1, totalDays - length) + '" aria-valuenow="' + Math.max(0, offset) + '"' +
+        ' aria-valuetext="' + esc(from + ' إلى ' + to) + '" title="اسحب الشريط لتغيير الموعد مع الحفاظ على المدة"><span>' + esc(g.title) + '</span></button></div></div>';
     }).join('');
     var automaticCount = ordered.filter(function (g) { return g.schedule_mode === 'duration'; }).length;
-    return '<div class="card goal-timeline"><div class="card-head"><div><span class="card-title">التوزيع الزمني للأهداف</span><span class="goal-timeline-sub">رتّب الأهداف بالسحب، وحرّك الشريط لتغيير موعده مع الحفاظ على مدته.</span></div>' +
-      '<div class="goal-timeline-actions">' +
-        (automaticCount ? '<button class="btn btn-sm btn-ghost" type="button" data-auto-schedule-goals>إعادة توزيع الأهداف التلقائية</button>' : '') +
-        '<span class="count">المدة: ' + totalDays + ' يوم</span>' +
-      '</div></div>' +
-      '<div class="card-body"><div class="goal-time-scroll" tabindex="0" role="region" aria-label="الخط الزمني لتوزيع الأهداف"><div class="goal-time-canvas">' +
-        '<div class="goal-time-axis"><span>' + esc(minDate) + '</span>' + ticks.join('') + '<span>' + esc(maxDate) + '</span></div>' +
-        lanes +
-      '</div></div><p class="goal-timeline-help">الهدف التلقائي يبدأ من بداية الخطة ويأتي بعد الهدف التلقائي السابق حسب ترتيب القائمة. الأهداف اليدوية تبقى في تواريخها المحددة. على الهاتف مرر من محور التاريخ أو المساحة الفارغة أفقياً، واسحب الشريط نفسه لتحريك الهدف.</p></div></div>';
+    return '<div class="goal-timeline" data-value-id="' + esc(groupId) + '"><div class="goal-timeline-head"><div><strong>التوزيع الزمني لهذه القيمة</strong>' +
+      '<span class="goal-timeline-sub">رتّب الأهداف بالسحب، أو اسحب شريط المدة لتغيير موعده يدوياً.</span></div><div class="goal-timeline-actions">' +
+      (automaticCount && valueId ? '<button class="btn btn-xs btn-ghost" type="button" data-auto-schedule-goals>إعادة توزيع التلقائي</button>' : '') +
+      '<span class="count">' + totalDays + ' يوم</span></div></div>' +
+      '<div class="goal-time-scroll" tabindex="0" role="region" aria-label="الخط الزمني للقيمة"><div class="goal-time-canvas">' +
+      '<div class="goal-time-axis"><span>' + esc(minDate) + '</span>' + ticks.join('') + '<span>' + esc(maxDate) + '</span></div>' +
+      lanes + '</div></div><p class="goal-timeline-help">كل قيمة لها توزيع مستقل. تحريك الشريط يحوّل الهدف إلى توزيع يدوي مع الحفاظ على مدته.</p></div>';
   }
   function bindGoalDnD() {
-    var timeline = document.querySelector('.goal-timeline');
-    if (!timeline) return;
-    var draggingId = null;
-    function moveGoalToIndex(id, nextIndex) {
-      var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
-      var from = ids.indexOf(String(id));
-      if (from < 0) return;
-      var target = Math.max(0, Math.min(ids.length - 1, Number(nextIndex)));
-      if (target === from) return;
-      ids.splice(from, 1);
-      ids.splice(target, 0, String(id));
-      tryFn(function () {
-        S.reorderGoals(ids);
-        renderVision();
-        toast('تم تحديث ترتيب الأهداف');
-      });
-    }
-    var orderHandles = timeline.querySelectorAll('[data-goal-order-handle]');
-    Array.prototype.forEach.call(orderHandles, function (handle) {
-      handle.addEventListener('keydown', function (event) {
-        if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
-        event.preventDefault();
-        var row = handle.closest('.goal-time-row');
-        if (!row) return;
-        var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
-        var index = ids.indexOf(row.dataset.goalId);
-        moveGoalToIndex(row.dataset.goalId, index + (event.key === 'ArrowUp' ? -1 : 1));
-      });
-      handle.querySelectorAll('[data-goal-move]').forEach(function (button) {
-        button.addEventListener('click', function (event) {
-          event.preventDefault();
-          event.stopPropagation();
-          var row = handle.closest('.goal-time-row');
-          if (!row) return;
-          var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
-          var index = ids.indexOf(row.dataset.goalId);
-          moveGoalToIndex(row.dataset.goalId, index + (button.dataset.goalMove === 'up' ? -1 : 1));
-        });
-      });
-      handle.addEventListener('dragstart', function (event) {
-        if (event.target && event.target.closest && event.target.closest('button')) { event.preventDefault(); return; }
-        var row = handle.closest('.goal-time-row');
-        draggingId = row ? row.dataset.goalId : null;
-        if (!draggingId) return;
-        handle.classList.add('is-dragging');
-        if (event.dataTransfer) {
-          event.dataTransfer.effectAllowed = 'move';
-          event.dataTransfer.setData('text/plain', draggingId);
-        }
-      });
-      handle.addEventListener('dragend', function () {
-        draggingId = null;
-        handle.classList.remove('is-dragging');
-        timeline.querySelectorAll('.goal-time-row').forEach(function (row) { row.classList.remove('drop-target'); });
-      });
-    });
-    timeline.querySelectorAll('.goal-time-row').forEach(function (row) {
-      row.addEventListener('dragover', function (event) {
-        if (!draggingId || row.dataset.goalId === draggingId) return;
-        event.preventDefault();
-        row.classList.add('drop-target');
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-      });
-      row.addEventListener('dragleave', function () { row.classList.remove('drop-target'); });
-      row.addEventListener('drop', function (event) {
-        if (!draggingId || row.dataset.goalId === draggingId) return;
-        event.preventDefault();
-        var ids = Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (item) { return item.dataset.goalId; });
-        var from = ids.indexOf(draggingId), to = ids.indexOf(row.dataset.goalId);
-        if (from < 0 || to < 0) return;
-        ids.splice(from, 1);
-        ids.splice(to, 0, draggingId);
-        tryFn(function () {
-          S.reorderGoals(ids);
-          renderVision();
-          toast('تم تحديث ترتيب الأهداف والتوزيع التلقائي');
-        });
-      });
-    });
-    var autoButton = timeline.querySelector('[data-auto-schedule-goals]');
-    if (autoButton) autoButton.addEventListener('click', function () {
-      confirmBox('إعادة توزيع الأهداف التلقائية',
-        'سيعيد رِباط ترتيب الأهداف المحددة بالمدة بدءاً من بداية الخطة، وفق ترتيبها الحالي. لن تتغير الأهداف ذات المدى اليدوي.',
-        function () {
-          tryFn(function () { S.autoScheduleGoals(); renderVision(); toast('تمت إعادة التوزيع'); });
-        });
-    });
-    timeline.querySelectorAll('.goal-time-bar').forEach(function (bar) {
-      var pointer = null;
-      bar.addEventListener('pointerdown', function (event) {
-        if (event.button !== undefined && event.button !== 0) return;
-        var track = bar.parentElement;
-        pointer = {
-          id: event.pointerId,
-          startX: event.clientX,
-          width: Math.max(1, track.getBoundingClientRect().width),
-          totalDays: Math.max(1, Number(track.dataset.totalDays) || 1),
-          delta: 0,
-          moved: false
-        };
-        try { bar.setPointerCapture(event.pointerId); } catch (_) {}
-        bar.classList.add('is-moving');
-        event.preventDefault();
-      });
-      bar.addEventListener('pointermove', function (event) {
-        if (!pointer || (pointer.id !== undefined && event.pointerId !== pointer.id)) return;
-        pointer.delta = event.clientX - pointer.startX;
-        if (Math.abs(pointer.delta) > 3) pointer.moved = true;
-        if (pointer.moved) bar.style.transform = 'translateX(' + pointer.delta + 'px)';
-      });
-      function finishMove(event, cancelled) {
-        if (!pointer || (event && pointer.id !== undefined && event.pointerId !== pointer.id)) return;
-        var drag = pointer;
-        pointer = null;
-        bar.style.transform = '';
-        bar.classList.remove('is-moving');
-        if (cancelled || !drag.moved) return;
-        var dayShift = Math.round(drag.delta / drag.width * drag.totalDays);
-        if (!dayShift) return;
-        var id = bar.dataset.goalId;
-        var start = S.addDays(bar.dataset.startDate, dayShift);
-        var duration = Math.max(1, Number(bar.dataset.durationDays) || 1);
-        var end = S.addDays(start, duration - 1);
-        tryFn(function () {
-          S.updateGoal(id, { schedule_mode: 'range', start_date: start, end_date: end, duration_days: duration });
-          renderVision();
-          toast('تم تحريك الهدف مع الحفاظ على مدته');
-        });
+    document.querySelectorAll('.goal-timeline[data-value-id]').forEach(function (timeline) {
+      var draggingId = null;
+      function rowIds() { return Array.prototype.map.call(timeline.querySelectorAll('.goal-time-row'), function (row) { return row.dataset.goalId; }); }
+      function moveGoalToIndex(id, target) {
+        var ids = rowIds(), from = ids.indexOf(String(id));
+        if (from < 0) return;
+        target = Math.max(0, Math.min(ids.length - 1, Number(target)));
+        if (target === from) return;
+        ids.splice(from, 1); ids.splice(target, 0, String(id));
+        tryFn(function () { S.reorderValueGoals(timeline.dataset.valueId, ids); renderVision(); toast('تم تحديث ترتيب أهداف القيمة'); });
       }
-      bar.addEventListener('pointerup', function (event) { finishMove(event, false); });
-      bar.addEventListener('pointercancel', function (event) { finishMove(event, true); });
-      bar.addEventListener('lostpointercapture', function (event) { if (pointer) finishMove(event, false); });
-      bar.addEventListener('keydown', function (event) {
-        var shift = event.shiftKey ? 7 : 1;
-        var days = event.key === 'ArrowRight' ? shift : (event.key === 'ArrowLeft' ? -shift : 0);
-        if (!days) return;
-        event.preventDefault();
-        var start = S.addDays(bar.dataset.startDate, days);
-        var duration = Math.max(1, Number(bar.dataset.durationDays) || 1);
-        tryFn(function () {
-          S.updateGoal(bar.dataset.goalId, {
-            schedule_mode: 'range',
-            start_date: start,
-            end_date: S.addDays(start, duration - 1),
-            duration_days: duration
+      timeline.querySelectorAll('[data-goal-order-handle]').forEach(function (handle) {
+        handle.addEventListener('keydown', function (event) {
+          if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+          event.preventDefault();
+          var row = handle.closest('.goal-time-row');
+          moveGoalToIndex(row.dataset.goalId, rowIds().indexOf(row.dataset.goalId) + (event.key === 'ArrowUp' ? -1 : 1));
+        });
+        handle.querySelectorAll('[data-goal-move]').forEach(function (button) {
+          button.addEventListener('click', function (event) {
+            event.preventDefault(); event.stopPropagation();
+            var row = handle.closest('.goal-time-row');
+            moveGoalToIndex(row.dataset.goalId, rowIds().indexOf(row.dataset.goalId) + (button.dataset.goalMove === 'up' ? -1 : 1));
           });
-          renderVision();
-          toast('تم تعديل موعد الهدف');
+        });
+        handle.addEventListener('dragstart', function (event) {
+          if (event.target && event.target.closest && event.target.closest('button')) { event.preventDefault(); return; }
+          var row = handle.closest('.goal-time-row'); draggingId = row ? row.dataset.goalId : null;
+          if (!draggingId) return;
+          handle.classList.add('is-dragging');
+          if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', draggingId); }
+        });
+        handle.addEventListener('dragend', function () {
+          draggingId = null; handle.classList.remove('is-dragging');
+          timeline.querySelectorAll('.goal-time-row').forEach(function (row) { row.classList.remove('drop-target'); });
+        });
+      });
+      timeline.querySelectorAll('.goal-time-row').forEach(function (row) {
+        row.addEventListener('dragover', function (event) {
+          if (!draggingId || row.dataset.goalId === draggingId) return;
+          event.preventDefault(); row.classList.add('drop-target');
+          if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        });
+        row.addEventListener('dragleave', function () { row.classList.remove('drop-target'); });
+        row.addEventListener('drop', function (event) {
+          if (!draggingId || row.dataset.goalId === draggingId) return;
+          event.preventDefault();
+          var ids = rowIds(), from = ids.indexOf(draggingId), to = ids.indexOf(row.dataset.goalId);
+          if (from < 0 || to < 0) return;
+          ids.splice(from, 1); ids.splice(to, 0, draggingId);
+          tryFn(function () { S.reorderValueGoals(timeline.dataset.valueId, ids); renderVision(); toast('تم تحديث ترتيب أهداف القيمة'); });
+        });
+      });
+      var autoButton = timeline.querySelector('[data-auto-schedule-goals]');
+      if (autoButton) autoButton.addEventListener('click', function () {
+        confirmBox('إعادة توزيع الأهداف تلقائياً',
+          'سيعيد رِباط توزيع أهداف هذه القيمة وفق ترتيبها ومددها. لن تتغير أهداف القيم الأخرى.',
+          function () { tryFn(function () { S.distributeValueGoals(timeline.dataset.valueId); renderVision(); toast('تمت إعادة التوزيع'); }); });
+      });
+      timeline.querySelectorAll('.goal-time-bar').forEach(function (bar) {
+        var pointer = null;
+        bar.addEventListener('pointerdown', function (event) {
+          if (event.button !== undefined && event.button !== 0) return;
+          var track = bar.parentElement;
+          pointer = { id: event.pointerId, startX: event.clientX, width: Math.max(1, track.getBoundingClientRect().width),
+            totalDays: Math.max(1, Number(track.dataset.totalDays) || 1), delta: 0, moved: false };
+          try { bar.setPointerCapture(event.pointerId); } catch (_) {}
+          bar.classList.add('is-moving'); event.preventDefault();
+        });
+        bar.addEventListener('pointermove', function (event) {
+          if (!pointer || (pointer.id !== undefined && event.pointerId !== pointer.id)) return;
+          pointer.delta = event.clientX - pointer.startX;
+          if (Math.abs(pointer.delta) > 3) pointer.moved = true;
+          if (pointer.moved) bar.style.transform = 'translateX(' + pointer.delta + 'px)';
+        });
+        function finishMove(event, cancelled) {
+          if (!pointer || (event && pointer.id !== undefined && event.pointerId !== pointer.id)) return;
+          var drag = pointer; pointer = null; bar.style.transform = ''; bar.classList.remove('is-moving');
+          if (cancelled || !drag.moved) return;
+          var shift = Math.round(drag.delta / drag.width * drag.totalDays);
+          if (!shift) return;
+          var start = S.addDays(bar.dataset.startDate, shift), duration = Math.max(1, Number(bar.dataset.durationDays) || 1);
+          tryFn(function () {
+            S.updateGoal(bar.dataset.goalId, { schedule_mode: 'range', start_date: start, end_date: S.addDays(start, duration - 1), duration_days: duration });
+            renderVision(); toast('تم تحريك الهدف مع الحفاظ على مدته');
+          });
+        }
+        bar.addEventListener('pointerup', function (event) { finishMove(event, false); });
+        bar.addEventListener('pointercancel', function (event) { finishMove(event, true); });
+        bar.addEventListener('lostpointercapture', function (event) { if (pointer) finishMove(event, false); });
+        bar.addEventListener('keydown', function (event) {
+          var shift = event.shiftKey ? 7 : 1, days = event.key === 'ArrowRight' ? shift : (event.key === 'ArrowLeft' ? -shift : 0);
+          if (!days) return;
+          event.preventDefault();
+          var start = S.addDays(bar.dataset.startDate, days), duration = Math.max(1, Number(bar.dataset.durationDays) || 1);
+          tryFn(function () {
+            S.updateGoal(bar.dataset.goalId, { schedule_mode: 'range', start_date: start, end_date: S.addDays(start, duration - 1), duration_days: duration });
+            renderVision(); toast('تم تعديل موعد الهدف');
+          });
         });
       });
     });
   }
-    function daysLabel(days) {
+  function daysLabel(days) {
     var arr = String(days || '').split(',').map(Number).filter(function (x) { return x >= 0 && x <= 6; });
     return arr.length ? arr.map(function (x) { return S.WEEKDAYS[x]; }).join('، ') : 'كل يوم';
   }
@@ -779,31 +758,41 @@
 
   function openValue(id) {
     var v = id ? S.getValues().find(function (x) { return String(x.id) === String(id); }) : null;
+    var start = v ? v.start_date : S.todayStr(), duration = v ? v.duration_days : 365;
     openModal(v ? 'تعديل القيمة' : 'قيمة جديدة',
-      '<div class="field"><label>الاسم</label><input class="input" id="v-name" value="' + esc(v ? v.name : '') + '"></div>' +
-      '<div class="field"><label>ملاحظات</label><textarea class="input" id="v-notes" rows="3">' + esc(v ? v.notes : '') + '</textarea></div>' +
+      '<div class="field"><label>اسم القيمة</label><input class="input" id="v-name" value="' + esc(v ? v.name : '') + '"></div>' +
+      '<div class="field"><label>وصف القيمة وملاحظاتها</label><textarea class="input" id="v-notes" rows="3">' + esc(v ? v.notes : '') + '</textarea></div>' +
+      '<div class="grid grid-2"><div class="field"><label>بداية مدة القيمة</label><input class="input" type="date" id="v-start" value="' + esc(start) + '"></div>' +
+      '<div class="field"><label>مدة القيمة بالأيام</label><input class="input" type="number" id="v-duration" min="1" max="36525" value="' + esc(duration) + '"></div></div>' +
+      '<p class="muted">تبدأ الأهداف التلقائية من تاريخ هذه القيمة، وتملك كل قيمة توزيعها الزمني المستقل.</p>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveValue(' + (v ? jsString(v.id) : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
   }
   function saveValue(id) {
-    var name = $('#v-name').value.trim();
+    var name = $('#v-name').value.trim(), start = $('#v-start').value, duration = Number($('#v-duration').value);
     if (!name) return toast('اكتب اسم القيمة', 'bad');
-    tryFn(function () { if (id) S.updateValue(id, { name: name, notes: $('#v-notes').value }); else S.addValue({ name: name, notes: $('#v-notes').value }); closeModal(); renderVision(); });
+    if (!start || !Number.isInteger(duration) || duration < 1 || duration > 36525) return toast('تحقق من تاريخ بداية القيمة ومدتها', 'bad');
+    tryFn(function () {
+      var data = { name: name, notes: $('#v-notes').value, start_date: start, duration_days: duration };
+      if (id) S.updateValue(id, data); else S.addValue(data);
+      closeModal(); renderVision();
+    });
   }
+  
   function archiveValue(id) { confirmBox('أرشفة القيمة', 'ستُنقل القيمة إلى الأرشيف.', function () { tryFn(function () { S.archiveValue(id); renderVision(); }); }); }
 
-  function goalAutoStartPreview(goalId) {
-    var goals = S.getGoals().filter(function (goal) {
-      return goal.schedule_mode === 'duration';
-    }).sort(function (a, b) { return Number(a.sort || 0) - Number(b.sort || 0); });
-    var cursor = S.getSettings().plan_start || S.todayStr();
+  function goalAutoStartPreview(goalId, valueId) {
+    var owner = S.getValues().find(function (value) { return String(value.id) === String(valueId || ''); });
+    var goals = S.getGoals().filter(function (goal) { return String(goal.value_id || '') === String(valueId || ''); })
+      .sort(function (a, b) { return Number(a.sort || 0) - Number(b.sort || 0); });
+    var cursor = owner ? owner.start_date : (S.getSettings().plan_start || S.todayStr());
     for (var i = 0; i < goals.length; i++) {
       if (goalId && String(goals[i].id) === String(goalId)) return cursor;
-      cursor = S.addDays(cursor, Math.max(1, Number(goals[i].duration_days) || 1));
+      if (goals[i].schedule_mode === 'duration') cursor = S.addDays(cursor, Math.max(1, Number(goals[i].duration_days) || 1));
     }
     return cursor;
   }
-  function syncGoalScheduleForm(excludeId) {
+  function syncGoalScheduleForm(excludeId, valueId) {
     var mode = $('#g-schedule-mode'), durationFields = $('#g-duration-fields'), rangeFields = $('#g-range-fields');
     var hint = $('#g-schedule-hint');
     if (!mode || !durationFields || !rangeFields) return;
@@ -811,22 +800,22 @@
     durationFields.hidden = !automatic;
     rangeFields.hidden = automatic;
     if (hint) hint.textContent = automatic
-      ? 'يبدأ الهدف بعد الأهداف التلقائية السابقة، وفق ترتيبها، ومن بداية خطة رِباط.'
+      ? 'يبدأ الهدف بعد الأهداف التلقائية السابقة داخل القيمة نفسها.'
       : 'حدد تاريخ البداية والنهاية بنفسك. سيحافظ رِباط على هذه الفترة كما اخترتها.';
     var preview = $('#g-auto-start-preview');
-    if (preview) preview.textContent = goalAutoStartPreview(excludeId);
+    if (preview) preview.textContent = goalAutoStartPreview(excludeId, valueId);
   }
-  function openGoal(id) {
+  function openGoal(id, valueId) {
     var g = id ? S.getGoals().find(function (x) { return String(x.id) === String(id); }) : null;
-    var values = S.getValues();
+    var values = S.getValues(), selectedValueId = g ? (g.value_id || '') : (valueId || '');
     var scheduleMode = g ? (g.schedule_mode || 'range') : 'duration';
-    var start = g ? g.start_date : S.todayStr();
+    var start = g ? g.start_date : goalAutoStartPreview(null, selectedValueId);
     var end = g ? g.end_date : S.addDays(start, 6);
     var duration = g ? g.duration_days : 7;
     openModal(g ? 'تعديل الهدف' : 'هدف جديد',
       '<div class="field"><label for="g-title">العنوان</label><input class="input" id="g-title" value="' + esc(g ? g.title : '') + '"></div>' +
       '<div class="field"><label for="g-value">القيمة</label><select class="input" id="g-value"><option value="">بدون قيمة</option>' +
-        values.map(function (v) { return '<option value="' + esc(v.id) + '"' + (g && g.value_id === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
+        values.map(function (v) { return '<option value="' + esc(v.id) + '"' + (String(selectedValueId) === String(v.id) ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="g-why">لماذا تريد تحقيقه؟</label><textarea class="input" id="g-why" rows="2">' + esc(g ? g.why : '') + '</textarea></div>' +
       '<div class="field"><label for="g-measure">معايير قياس الإنجاز أو الاختبار النهائي</label><textarea class="input" id="g-measure" rows="3" placeholder="اكتب كل معيار في سطر مستقل، أو صف الاختبار الذي ستقيس به تقدمك عند نهاية المدة.">' + esc(g ? g.measure : '') + '</textarea><p class="muted">تُستخدم هذه المعايير لتقدير مقدار ما حققته من الهدف، وليس لمجرد تحديد إن كان مكتملاً أم لا.</p></div>' +
       '<div class="field"><label for="g-schedule-mode">طريقة توزيع الهدف</label><select class="input" id="g-schedule-mode">' +
@@ -839,8 +828,9 @@
         '<div class="field"><label for="g-end">تاريخ النهاية</label><input class="input" type="date" id="g-end" value="' + esc(end) + '"></div></div></div>' +
       '<div class="modal-actions"><button class="btn" onclick="NoorApp.saveGoal(' + (g ? jsString(g.id) : 'null') + ')">حفظ</button>' +
       '<button class="btn btn-ghost" onclick="NoorApp.closeModal()">إلغاء</button></div>');
-    $('#g-schedule-mode').addEventListener('change', function () { syncGoalScheduleForm(id); });
-    syncGoalScheduleForm(id);
+    $('#g-schedule-mode').addEventListener('change', function () { syncGoalScheduleForm(id, $('#g-value').value); });
+    $('#g-value').addEventListener('change', function () { syncGoalScheduleForm(id, $('#g-value').value); });
+    syncGoalScheduleForm(id, selectedValueId);
   }
   function saveGoal(id) {
     var title = $('#g-title').value.trim();
@@ -1113,10 +1103,13 @@
 
   /* صف مضغوط لعرض المشروع داخل مساحات أخرى (التدوين/الرؤية) */
   function projectRowHTML(p) {
-    var pt = projectTypeInfo(p.type);
+    var pt = projectTypeInfo(p.type), count = (p.tasks || []).length;
     return '<div class="list-row"><div class="main"><strong>' + esc(p.name) + '</strong>' +
-      '<div class="muted">' + esc(pt.title) + (p.goal_title ? ' — هدف: ' + esc(p.goal_title) : '') + ' — ' + esc(p._stage_label || 'ضمن مدة التنفيذ') + '</div></div>' +
-      '<div class="mini-actions"><button class="icon-btn" onclick="NoorApp.openProjectTasks(' + jsString(p.id) + ')" title="فتح المشروع">←</button></div></div>';
+      '<div class="muted">' + esc(pt.title) + (p.goal_title ? ' — هدف: ' + esc(p.goal_title) : '') +
+      ' — ' + esc(p._stage_label || (p.completed_at ? 'منجز' : 'محفوظ')) + ' · ' + count + ' مهمة</div></div>' +
+      '<div class="mini-actions"><button class="btn btn-xs btn-ghost" onclick="NoorApp.openProjectTasks(' + jsString(p.id) + ')">فتح</button>' +
+      '<button class="icon-btn" onclick="NoorApp.openProject(' + jsString(p.id) + ')">✎</button>' +
+      '<button class="icon-btn" onclick="NoorApp.openProjectTask(' + jsString(p.id) + ',null)">+</button></div></div>';
   }
 
   function projectsGridHTML() {
@@ -1393,16 +1386,16 @@
       if (state.page === 'projects') renderProjects();
     });
   }
-  function openProject(id) {
+  function openProject(id, goalId) {
     var p = id ? S.getProjects().find(function (x) { return String(x.id) === String(id); }) : null;
-    var goals = S.getGoals();
+    var goals = S.getGoals(), selectedGoalId = p ? (p.goal_id || '') : (goalId || '');
     var types = ['عام','كتاب','فيديو','كورس','دراسة','عادة'];
     openModal(p ? 'تعديل المشروع' : 'مشروع جديد',
       '<div class="field"><label>الاسم</label><input class="input" id="p-name" value="' + esc(p ? p.name : '') + '"></div>' +
       '<div class="grid grid-2"><div class="field"><label>النوع</label><select class="input" id="p-type">' +
         types.map(function (t) { return '<option' + (p && p.type === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label>الهدف</label><select class="input" id="p-goal"><option value="">بدون هدف</option>' +
-        goals.map(function (g) { return '<option value="' + esc(g.id) + '"' + (p && p.goal_id === g.id ? ' selected' : '') + '>' + esc(g.title) + '</option>'; }).join('') + '</select></div></div>' +
+        goals.map(function (g) { return '<option value="' + esc(g.id) + '"' + (String(selectedGoalId) === String(g.id) ? ' selected' : '') + '>' + esc(g.title) + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="field"><label>ملاحظات المشروع نفسه</label><textarea class="input" id="p-notes" rows="3">' + esc(p ? p.notes : '') + '</textarea></div>' +
       projectDaysPicker(p ? p.days : '') +
       '<div class="grid grid-2"><div class="field"><label>تاريخ بداية المشروع</label><input class="input" type="date" id="p-start" value="' + esc(p ? (p.start_date || S.todayStr()) : S.todayStr()) + '"></div><div class="field"><label>المدة بالأيام (0 = مفتوحة)</label><input class="input" type="number" min="0" id="p-duration" value="' + (p ? p.duration : 0) + '"></div></div>' +
@@ -1476,8 +1469,11 @@
     if ($('#pt-hours')) b.hours = Math.max(0, parseFloat($('#pt-hours').value) || 0);
     tryFn(function () {
       if (id) S.updateProjectTask(id, b); else S.addProjectTask(projectId, b);
-      if (state.page === 'projects' || state.page === 'today') {
-        if (state.page === 'projects') renderProjects(); else renderToday();
+      if (state.page === 'projects' || state.page === 'today' || state.page === 'vision' || state.page === 'journal') {
+        if (state.page === 'projects') renderProjects();
+        else if (state.page === 'vision') renderVision();
+        else if (state.page === 'journal') renderJournal();
+        else renderToday();
       }
       updateTop();
       if (!$('#modalOverlay').classList.contains('hidden')) openProjectTasks(projectId); else closeModal();
@@ -2102,7 +2098,8 @@
     var values = S.getValues();
     var libraryCount = S.getLibrary().length;
     var experienceCount = S.getExperiences().length;
-    var currentProjects = projectSections().active;
+    var currentBuckets = projectSections();
+    var currentProjects = currentBuckets.active.concat(currentBuckets.queued, currentBuckets.outside, currentBuckets.done);
     var valueSummary = values.length
       ? values.slice(0, 4).map(function (v) {
           return '<div class="list-row"><div class="main"><strong>' + esc(v.name) + '</strong>' +
@@ -2761,10 +2758,14 @@
   }
   /* التجارب فرع داخل التدوين: نفس السجلات الأصلية بلا نسخة ثانية */
   function refreshExperiences() {
-    if (state.page === 'journal' && state.journalView === 'experiences') renderJournal();
-    else renderExperiences();
+    state.journalView = 'experiences';
+    if (state.page !== 'journal') go('journal');
+    else renderJournal();
   }
-  function setJournalView(v) { state.journalView = v === 'experiences' ? 'experiences' : 'entries'; renderJournal(); }
+  function setJournalView(v) {
+    state.journalView = v === 'experiences' ? 'experiences' : 'entries';
+    renderJournal();
+  }
   function openExperience() {
     openModal('تجربة جديدة',
       '<div class="field"><label>العنوان</label><input class="input" id="x-title"></div>' +
