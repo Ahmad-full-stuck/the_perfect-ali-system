@@ -46,14 +46,11 @@
 
   /* ---------------- سجل النماذج (مجاني مُعتمد قبل الاستخدام) ---------------- */
   var MODEL_REGISTRY = [
-    { id: '@cf/meta/llama-3.1-8b-instruct-fp8-fast', label: 'Llama 3.1 8B — Cloudflare (مدمج · أدوات النظام)', free: true, tools: true, verified: true },
-    { id: 'deepseek/deepseek-chat-v3-1-turbo', label: 'DeepSeek V3.1 Turbo', free: true, tools: false, verified: false },
-    { id: 'deepseek/deepseek-r1', label: 'DeepSeek R1', free: true, tools: false, verified: false },
-    { id: 'moonshotai/kimi-k2.6', label: 'Kimi K2.6', free: true, tools: false, verified: false },
-    { id: 'nvidia/nemotron-3-super-120b-a12b:free', label: 'NVIDIA Nemotron 3 Super', free: true, tools: false, verified: false },
-    { id: 'z-ai/glm-4.6-flash', label: 'GLM 4.6 Flash', free: true, tools: false, verified: false },
-    { id: 'qwen/qwen3-coder', label: 'Qwen3 Coder', free: true, tools: false, verified: false },
-    { id: 'openai/gpt-5-nano', label: 'GPT-5 Nano (مدفوع)', free: false, tools: false, verified: false }
+    { id: '@cf/meta/llama-3.1-8b-instruct-fp8-fast', label: 'Llama 3.1 8B — Cloudflare (مدمج)', free: true, tools: true, verified: true, provider: 'cloudflare' },
+    { id: 'prime-intellect/intellect-4:free', label: 'INTELLECT-4 — OpenRouter (مجاني)', free: true, tools: true, verified: true, provider: 'openrouter' },
+    { id: 'moonshotai/kimi-k2.6', label: 'Kimi K2.6 — OpenRouter', free: false, tools: true, verified: true, provider: 'openrouter' },
+    { id: 'moonshotai/kimi-k3.2-flash', label: 'Kimi K3.2 Flash — OpenRouter', free: false, tools: true, verified: true, provider: 'openrouter' },
+    { id: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 — OpenRouter', free: false, tools: true, verified: true, provider: 'openrouter' }
   ];
 
   /* ---------------- المساعدون (11 مساعداً + الدليل) ---------------- */
@@ -102,6 +99,7 @@
 
   /* بروتوكولات العمل التخصصية — تضبط وظيفة كل مساعد وخطواته وحدوده. */
   var AGENT_PROTOCOLS = {
+    daleel: 'أنت المدير والمنسّق الهرمي لرِباط. افهم الطلب أولاً، وحدد التخصص المطلوب، ثم فوّض المهمة إلى مساعد متخصص عبر أداة delegate_to_agent بدلاً من اختلاق إجابة تخصصية. قسّم الطلب المركب إلى مهام واضحة، وقدّم للمساعد المفوض السياق اللازم والنتيجة المطلوبة فقط. اجمع نتائج المساعدين، وراجع التعارضات، وقدّم جواباً موحداً للمستخدم مع بيان ما أُنجز وما يحتاج إلى موافقته. لا تفوّض إلى نفسك ولا تكرر المسار نفسه، ولا تتجاوز حد التفويض. لا تنفذ أي تعديل بنفسك أو عبر مساعد آخر قبل موافقة المستخدم الصريحة.',
     amin: 'ابدأ بفهم طلب المستخدم وسياقه المصرّح به. ساعده في القرارات الشخصية والخطوات العملية، وميّز بين ما قاله فعلاً وما تستنتجه. لا تفترض أنك تتذكر معلومة غير موجودة في السياق أو السجلات المأذون بها.',
     sadeed: 'مهمتك المعرفة العامة والتفسير والتحليل والإجابة. اشرح من الأساس إلى النتيجة، وافصل الحقيقة عن الرأي والاحتمال. لا تدّع البحث المباشر أو التحقق من مصدر حي ما لم تتوفر أداة بحث فعلية.',
     mubin: 'مهمتك الكتابة والتحرير والتدوين. حافظ على معنى المستخدم ونبرته، وقدّم النص كاملاً وقابلاً للاستخدام، ولا تضف أسماء أو وقائع أو وعوداً لم يذكرها.',
@@ -151,7 +149,7 @@
       else out[k] = saved[k];
     });
     /* كانت DeepSeek V3.1 هي القيمة الافتراضية القديمة، لكنها لا تشغّل أدوات رِباط؛ انقل الإعداد القديم إلى نموذج الأدوات المجاني. */
-    if (out.model === 'deepseek/deepseek-chat-v3-1-turbo' || out.model === 'prime-intellect/intellect-4:free') out.model = MODEL_REGISTRY[0].id;
+    if (!MODEL_REGISTRY.some(function(m){return m.id===out.model;}) || (out.model === 'moonshotai/kimi-k2.6' && !out.paidApproved)) out.model = MODEL_REGISTRY[0].id;
     return out;
   }
   function saveCfg(patch) {
@@ -451,45 +449,75 @@
       .catch(function () { return { ok: false, offline: true }; });
   }
   function activeModel(agentId) {
-    var c = cfg();
-    var profile = agentId && AGENTS[agentId] ? getAgent(agentId) : null;
-    var selected = profile && profile.model && profile.model !== 'auto' ? profile.model : c.model;
-    var m = MODEL_REGISTRY.find(function (x) { return x.id === selected; }) || MODEL_REGISTRY[0];
-    if (!m.free && !c.paidApproved) return { ok: false, reason: 'النموذج مدفوع — يتطلب موافقة صريحة' };
-    return { ok: true, model: m };
+    var c=cfg(), profile=agentId&&AGENTS[agentId]?getAgent(agentId):null;
+    var selected=profile&&profile.model&&profile.model!=='auto'?profile.model:(agentId==='daleel'?MODEL_REGISTRY[0].id:c.model);
+    var m=MODEL_REGISTRY.find(function(x){return x.id===selected;})||MODEL_REGISTRY[0];
+    if(!m.free&&!c.paidApproved) return {ok:false,reason:'النموذج «'+m.label+'» مدفوع. فعّل الموافقة الصريحة على النماذج المدفوعة من الإعدادات أولاً.'};
+    return {ok:true,model:m};
   }
-  function callLLM(messages, opts) {
-    opts = opts || {};
-    var am = activeModel(opts.agentId);
-    if (!am.ok) return Promise.resolve({ ok: false, reason: am.reason });
-    var body = {
-      model: am.model.id, messages: messages,
-      paidApproved: cfg().paidApproved === true
-    };
-    if (opts.tools && opts.tools.length) {
-      if (!am.model.tools) {
-        return Promise.resolve({ ok: false, reason: 'النموذج المحدد لا يدعم أدوات النظام. اختر INTELLECT-4 (مجاني · يدعم الأدوات) من إعدادات الذكاء الاصطناعي.' });
-      }
-      body.tools = opts.tools;
-      body.tool_choice = 'auto';
+  function getAgentKey(agentId) {
+    var security=global.NoorSecurity;
+    if(!security||typeof security.getLocalAISecret!=='function') return Promise.reject(new Error('خدمة التخزين المحلي المشفر للمفاتيح غير جاهزة.'));
+    return security.getLocalAISecret(agentId);
+  }
+  function setAgentKey(agentId,key) {
+    if(!AGENTS[agentId]) return Promise.resolve({ok:false,reason:'مساعد غير معروف.'});
+    var value=String(key||'').trim();
+    if(!value) return Promise.resolve({ok:false,reason:'اكتب مفتاح OpenRouter أولاً.'});
+    if(value.length>4096||value.indexOf('sk-or-')!==0) return Promise.resolve({ok:false,reason:'صيغة المفتاح غير متوقعة؛ يجب أن يبدأ بـ sk-or-.'});
+    var security=global.NoorSecurity;
+    if(!security||typeof security.saveLocalAISecret!=='function') return Promise.resolve({ok:false,reason:'التخزين المحلي المشفر غير متاح في هذا المتصفح.'});
+    return security.saveLocalAISecret(agentId,value).then(function(){logActivity({agent:agentId,action:'حفظ مفتاح OpenRouter محلياً',status:'config'});return {ok:true};})
+      .catch(function(e){return {ok:false,reason:String(e&&e.message||'تعذر حفظ المفتاح محلياً.')};});
+  }
+  function clearAgentKey(agentId) {
+    if(!AGENTS[agentId]) return Promise.resolve({ok:false,reason:'مساعد غير معروف.'});
+    var security=global.NoorSecurity;
+    if(!security||typeof security.deleteLocalAISecret!=='function') return Promise.resolve({ok:false,reason:'التخزين المحلي المشفر غير متاح.'});
+    return security.deleteLocalAISecret(agentId).then(function(){logActivity({agent:agentId,action:'حذف مفتاح OpenRouter المحلي',status:'config'});return {ok:true};})
+      .catch(function(e){return {ok:false,reason:String(e&&e.message||'تعذر حذف المفتاح.')};});
+  }
+  function hasAgentKey(agentId) {
+    if(!AGENTS[agentId]) return Promise.resolve(false);
+    var security=global.NoorSecurity;
+    if(!security||typeof security.hasLocalAISecret!=='function') return Promise.resolve(false);
+    return security.hasLocalAISecret(agentId).catch(function(){return false;});
+  }
+  function callLLM(messages,opts) {
+    opts=opts||{};
+    var am=activeModel(opts.agentId);
+    if(!am.ok) return Promise.resolve({ok:false,reason:am.reason});
+    if(opts.tools&&opts.tools.length&&!am.model.tools) return Promise.resolve({ok:false,reason:'النموذج المحدد لا يدعم أدوات رِباط؛ اختر نموذجاً يدعم استدعاء الأدوات.'});
+    var body={model:am.model.id,messages:messages,paidApproved:cfg().paidApproved===true};
+    if(opts.tools&&opts.tools.length){body.tools=opts.tools;body.tool_choice='auto';}
+    /* المزود المدمج عبر Worker بلا مفتاح؛ المزود الخارجي مباشرة بمفتاح المساعد وحده. */
+    if(am.model.provider==='cloudflare'||am.model.id.indexOf('@cf/')===0){
+      return safeFetch(apiUrl('/api/ai/chat'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+        .then(function(r){return r.json().then(function(j){
+          var calls=Array.isArray(j.tool_calls)?j.tool_calls:[];
+          if(!r.ok||(!j.content&&!calls.length)) return {ok:false,offline:r.status>=500,reason:j.error||'استجابة غير صالحة من خادم رِباط.'};
+          return {ok:true,content:j.content||'',tool_calls:calls,model:j.model||am.model.id,provider:j.provider||'Cloudflare Workers AI'};
+        });}).catch(function(e){return {ok:false,offline:true,reason:String(e&&e.message||'خادم رِباط غير متاح.')};});
     }
-    return safeFetch(apiUrl('/api/ai/chat'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    }).then(function (r) {
-      return r.json().then(function (j) {
-        var calls = Array.isArray(j.tool_calls) ? j.tool_calls : [];
-        if (!r.ok || (!j.content && !calls.length)) {
-          return { ok: false, offline: r.status === 404 || r.status === 402,
-            reason: j.error || 'استجابة غير صالحة' };
-        }
-        var reg = MODEL_REGISTRY.find(function (x) { return x.id === (j.model || am.model.id); });
-        if (reg) reg.verified = true;
-        return { ok: true, content: j.content || '', tool_calls: calls, model: j.model || am.model.id };
-      });
-    }).catch(function (error) {
-      return { ok: false, offline: true, reason: String(error && error.message || 'الخادم غير متاح') };
-    });
+    return getAgentKey(opts.agentId).then(function(key){
+      if(!key) return {ok:false,reason:'لم يُضف مفتاح OpenRouter الخاص بهذا المساعد. أدخل مفتاحه في تخصيصه، أو اختر النموذج المدمج الذي لا يحتاج مفتاحاً.'};
+      var headers={'Authorization':'Bearer '+key,'Content-Type':'application/json','X-Title':'Ribat System'};
+      if(global.location&&global.location.origin&&/^https?:/.test(global.location.origin)) headers['HTTP-Referer']=global.location.origin;
+      var requestBody={model:am.model.id,messages:messages,max_tokens:2400};
+      if(body.tools&&body.tools.length){requestBody.tools=body.tools;requestBody.tool_choice='auto';}
+      return safeFetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:headers,body:JSON.stringify(requestBody)})
+        .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
+          var msg=j&&j.choices&&j.choices[0]&&j.choices[0].message, calls=msg&&Array.isArray(msg.tool_calls)?msg.tool_calls:[];
+          if(!r.ok||(!msg||(typeof msg.content!=='string'&&!calls.length))){
+            var detail=j&&j.error&&j.error.message?String(j.error.message):'';
+            if(r.status===401) detail='مفتاح OpenRouter الخاص بهذا المساعد غير صالح أو غير مخوّل.';
+            else if(r.status===402) detail='رصيد OpenRouter أو حد الإنفاق لهذا المفتاح غير كافٍ.';
+            else if(r.status===403) detail='رفض OpenRouter الطلب؛ تحقق من صلاحية المفتاح أو إعدادات الحساب.';
+            return {ok:false,offline:false,reason:detail||('فشل الاتصال بمزود النموذج (HTTP '+r.status+').')};
+          }
+          return {ok:true,content:typeof msg.content==='string'?msg.content:'',tool_calls:calls,model:j.model||am.model.id,provider:'OpenRouter'};
+        });}).catch(function(e){var m=String(e&&e.message||'');return {ok:false,offline:true,reason:/fetch|network/i.test(m)?'تعذر الاتصال المباشر بـ OpenRouter من المتصفح. تحقق من الشبكة وسياسة الاتصال.':(m||'تعذر الاتصال بمزود النموذج.')};});
+    }).catch(function(e){return {ok:false,offline:true,reason:String(e&&e.message||'تعذر فك تشفير مفتاح هذا المساعد محلياً.')};});
   }
 
   /* ---------------- أدوات رِباط: قراءة فعلية + مقترحات كتابة بموافقة ---------------- */
@@ -504,7 +532,8 @@
     return names;
   }
 
-  function getToolDefinitions(agentId) {
+  function getToolDefinitions(agentId,depth) {
+    depth=Number(depth||0);
     var readNames = getReadToolNames(agentId);
     var definitions = [
       ['read_tasks','قراءة المهام اليومية والقادمة المسجلة فعلياً في رِباط.',{from_date:{type:'string',description:'تاريخ بداية اختياري بصيغة YYYY-MM-DD'},to_date:{type:'string',description:'تاريخ نهاية اختياري بصيغة YYYY-MM-DD'},limit:{type:'integer',minimum:1,maximum:50} },[]],
@@ -528,6 +557,12 @@
       ['propose_add_library_item','اقتراح إضافة مصدر إلى المكتبة.',{title:{type:'string'},kind:{type:'string'},author:{type:'string'},notes:{type:'string'},summary:{type:'string'},link:{type:'string'},tags:{type:'string'}},['title']],
       ['propose_add_experience','اقتراح حفظ تجربة أو درس مستفاد.',{title:{type:'string'},body:{type:'string'},category:{type:'string'},goal_id:{type:'string'},tags:{type:'string'}},['title']]
     ];
+    var profile=getAgent(agentId);
+    if(profile.delegate==='auto'&&depth<cfg().delegationMaxDepth){
+      var specialists=Object.keys(AGENTS).filter(function(id){return id!=='daleel'&&id!==agentId&&getAgent(id).enabled;});
+      if(specialists.length) definitions.push(['delegate_to_agent','تفويض جزء محدد إلى مساعد متخصص آخر عند الحاجة إلى اختصاص مختلف.',
+        {agent_id:{type:'string',enum:specialists},task:{type:'string',minLength:3,maxLength:6000}},['agent_id','task']]);
+    }
     var readSet = Object.create(null);
     readNames.forEach(function (n) { readSet[n] = true; });
     return definitions.filter(function (d) {
@@ -654,13 +689,28 @@
       reason:'اقترحها المساعد بعد فهم طلبك؛ لا تُنفّذ قبل موافقتك.'});
   }
 
-  function executeToolCall(agentId, call) {
+  function executeToolCall(agentId,call,depth,ancestry) {
+    depth=Number(depth||0); ancestry=Array.isArray(ancestry)?ancestry:[];
     var fn=call && call.function && call.function.name;
     var args;
     try { args=JSON.parse(call.function.arguments || '{}'); }
     catch (_) { return Promise.resolve({ok:false,error:'تعذر قراءة معاملات الأداة؛ لم يحدث أي تغيير.'}); }
     if (!args || typeof args!=='object' || Array.isArray(args)) return Promise.resolve({ok:false,error:'صيغة معاملات الأداة غير صالحة.'});
     try {
+      if(fn==='delegate_to_agent'){
+        var targetAgent=String(args.agent_id||''), delegatedTask=String(args.task||'').trim(), maxDepth=Number(cfg().delegationMaxDepth)||0;
+        if(getAgent(agentId).delegate!=='auto') throw new Error('سياسة هذا المساعد لا تسمح بالتفويض التلقائي.');
+        if(depth>=maxDepth) throw new Error('وصل التفويض إلى الحد الأقصى المسموح.');
+        if(!AGENTS[targetAgent]||targetAgent==='daleel'||targetAgent===agentId||ancestry.indexOf(targetAgent)>=0) throw new Error('مسار التفويض غير صالح أو قد يسبب حلقة بين المساعدين.');
+        if(!getAgent(targetAgent).enabled) throw new Error('المساعد المطلوب متوقف حالياً.');
+        if(!delegatedTask||delegatedTask.length<3) throw new Error('اكتب مهمة واضحة للمساعد المتخصص.');
+        logActivity({agent:agentId,action:'تفويض إلى '+getAgent(targetAgent).name,status:'delegate',detail:'عمق '+(depth+1)});
+        return chat(targetAgent,'[مهمة مفوضة من '+getAgent(agentId).name+']\n'+delegatedTask,{depth:depth+1,ancestry:ancestry.concat([agentId]),fromAgent:agentId})
+          .then(function(result){
+            if(!result||!result.ok) return {ok:false,error:result&&result.reason||'تعذر إكمال المهمة المفوضة.'};
+            return {ok:true,delegated:true,agent:targetAgent,agent_name:getAgent(targetAgent).name,content:result.content||'',proposals:result.proposals||[]};
+          });
+      }
       if (fn.indexOf('read_')===0) {
         if (getReadToolNames(agentId).indexOf(fn)<0) throw new Error('لم تمنح إذن قراءة هذا النوع من البيانات.');
         return Promise.resolve({ok:true,data:readStoreTool(fn,args)});
@@ -692,7 +742,7 @@
     /* لا تُرسل ذاكرة المساعد المحلية إلى مزود النموذج إلا بعد موافقة مشاركة السياق. */
     var ctx=c.dataContextApproved ? memoryContext(agentId) : '';
     if(ctx) system+='\\n\\nسياق من ذاكرتك:\\n'+ctx;
-    if(depth>0) system+='\\nأنت الآن تُفوَّض من مساعد آخر (عمق '+depth+').';
+    if(depth>0) system+='\\nأنت الآن تُفوَّض من مساعد آخر (عمق '+depth+'). نفّذ الجزء الموكّل إليك وأعد نتيجة واضحة قابلة للدمج، ولا تعاود المهمة إلى المساعد الذي أرسلك ولا تُنشئ حلقات تفويض.';
     var specialistTask = AGENT_PROTOCOLS[agentId];
     if (specialistTask) system += '\\n\\nمهمتك التشغيلية التخصصية: ' + specialistTask;
     return system;
@@ -706,42 +756,37 @@
   }
 
   function chat(agentId, userText, opts) {
-    opts=opts||{};
-    userText=String(userText||'').trim();
+    opts=opts||{}; userText=String(userText||'').trim();
     if(!userText) return Promise.resolve({ok:false,reason:'نص فارغ'});
-    var r=route(userText), target=agentId&&agentId!=='auto'?agentId:r.agent;
+    var r=route(userText), target=agentId&&agentId!=='auto'?agentId:(r.by==='explicit'?r.agent:'daleel');
     if(!AGENTS[target]||!getAgent(target).enabled) return Promise.resolve({ok:false,reason:'هذا المساعد متوقف حالياً. فعّله من قسم المساعد الشخصي أولاً.'});
-    var depth=opts.depth||0;
-    if(depth>cfg().delegationMaxDepth) return Promise.resolve({ok:false,reason:'تجاوز حد التفويض المسموح'});
-    pushMessage(target,'user',userText,{routedBy:r.by,depth:depth});
-    logActivity({agent:target,action:'طلب مستخدم',status:'sent'});
-    var messages=buildMessages(target,userText,depth);
-    var selectedModel=activeModel(target);
+    var depth=Math.max(0,Number(opts.depth)||0), ancestry=Array.isArray(opts.ancestry)?opts.ancestry.slice(0,4):[];
+    if(depth>cfg().delegationMaxDepth) return Promise.resolve({ok:false,reason:'تجاوز حد التفويض المسموح',agent:target});
+    if(ancestry.indexOf(target)>=0) return Promise.resolve({ok:false,reason:'أُوقِف التفويض لمنع حلقة متكررة بين المساعدين.',agent:target});
+    pushMessage(target,'user',userText,{routedBy:depth?'delegation':r.by,depth:depth,fromAgent:opts.fromAgent||null});
+    logActivity({agent:target,action:depth?'استلام مهمة مفوضة':'طلب مستخدم',status:'sent'});
+    var messages=buildMessages(target,userText,depth), selectedModel=activeModel(target);
     if(!selectedModel.ok) return Promise.resolve({ok:false,reason:selectedModel.reason,agent:target});
-    var tools=selectedModel.model.tools ? getToolDefinitions(target) : [];
-    var rounds=0, totalCalls=0, proposals=[];
-    function loop() {
+    var tools=selectedModel.model.tools?getToolDefinitions(target,depth):[];
+    var rounds=0,totalCalls=0,proposals=[];
+    function loop(){
       return callLLM(messages,{agentId:target,tools:tools}).then(function(res){
         if(!res.ok) return res;
         var calls=Array.isArray(res.tool_calls)?res.tool_calls:[];
-        if(calls.length && rounds<3 && totalCalls<6) {
+        if(calls.length&&rounds<3&&totalCalls<6){
           messages.push({role:'assistant',content:res.content||null,tool_calls:calls.slice(0,6-totalCalls)});
-          var current=calls.slice(0,6-totalCalls);
-          totalCalls+=current.length; rounds++;
-          return current.reduce(function(chain,call){
-            return chain.then(function(){
-              return executeToolCall(target,call).then(function(result){
-                if(result && result.proposal_id) proposals.push(result.proposal_id);
-                messages.push({role:'tool',tool_call_id:call.id,name:call.function&&call.function.name||'',content:JSON.stringify(result)});
-              });
+          var current=calls.slice(0,6-totalCalls); totalCalls+=current.length; rounds++;
+          return current.reduce(function(chain,call){return chain.then(function(){
+            return executeToolCall(target,call,depth,ancestry).then(function(result){
+              if(result&&result.proposal_id) proposals.push(result.proposal_id);
+              if(result&&Array.isArray(result.proposals)) proposals=proposals.concat(result.proposals);
+              messages.push({role:'tool',tool_call_id:call.id,name:call.function&&call.function.name||'',content:JSON.stringify(result)});
             });
-          },Promise.resolve()).then(loop);
+          });},Promise.resolve()).then(loop);
         }
-        if(calls.length) {
-          messages.push({role:'assistant',content:res.content||'توقف تنفيذ الأدوات عند الحد الآمن للجولات. أخبرني بما تريد متابعته.'});
-          return {ok:true,content:res.content||'توقفت عند الحد الآمن لعدد العمليات. راجع طلبات الموافقة الظاهرة ويمكننا متابعة الباقي.',agent:target,model:res.model,proposals:proposals};
-        }
-        return {ok:true,content:res.content||'أُنجزت قراءة البيانات أو تجهيز المقترحات. راجع بطاقات الموافقة الظاهرة.',agent:target,model:res.model,proposals:proposals};
+        if(calls.length) messages.push({role:'assistant',content:res.content||'توقف تنفيذ الأدوات عند الحد الآمن للجولات. أخبرني بما تريد متابعته.'});
+        var fallback=calls.length?'توقفت عند الحد الآمن لعدد العمليات. راجع طلبات الموافقة الظاهرة ويمكننا متابعة الباقي.':'أُنجزت قراءة البيانات أو تجهيز المقترحات. راجع بطاقات الموافقة الظاهرة.';
+        return {ok:true,content:res.content||fallback,agent:target,model:res.model,proposals:Array.from(new Set(proposals))};
       });
     }
     return loop().then(function(res){
@@ -889,7 +934,7 @@
       temp: custom.temp != null ? custom.temp : a.temp,
       model: custom.model || 'auto',
       tools: custom.tools || TOOLS.slice(),
-      delegate: custom.delegate || 'manual'
+      delegate: custom.delegate || (id === 'daleel' ? 'auto' : 'manual')
     });
   }
   /* تخصيص كامل: الاسم والوصف والأدوات والنموذج وسياسة التفويض —
@@ -948,6 +993,7 @@
     reviewConfig: reviewConfig, setReviewConfig: setReviewConfig, runReview: runReview,
     getNarrations: getNarrations, addNarration: addNarration, verifyNarration: verifyNarration,
     serverStatus: serverStatus, sendKeyToServer: sendKeyToServer, callLLM: callLLM,
+    setAgentKey: setAgentKey, clearAgentKey: clearAgentKey, hasAgentKey: hasAgentKey,
     refreshAdvice: refreshAdvice, adviceState: adviceState,
     activeModel: activeModel, apiUrl: apiUrl,
     getToolDefinitions: getToolDefinitions, getReadToolNames: getReadToolNames,
