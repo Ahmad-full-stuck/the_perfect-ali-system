@@ -656,7 +656,8 @@
     if(selected.ok && !selected.model.tools) {
       system+='\\nالنموذج المحدد لا يدعم أدوات التحكم ببيانات رِباط؛ أجب معرفياً فقط ولا تدّع قراءة السجلات أو تنفيذ أي تغيير. اختر نموذجاً يدعم أدوات النظام عند الحاجة إلى ذلك.';
     }
-    var ctx=memoryContext(agentId);
+    /* لا تُرسل ذاكرة المساعد المحلية إلى مزود النموذج إلا بعد موافقة مشاركة السياق. */
+    var ctx=c.dataContextApproved ? memoryContext(agentId) : '';
     if(ctx) system+='\\n\\nسياق من ذاكرتك:\\n'+ctx;
     if(depth>0) system+='\\nأنت الآن تُفوَّض من مساعد آخر (عمق '+depth+').';
     return system;
