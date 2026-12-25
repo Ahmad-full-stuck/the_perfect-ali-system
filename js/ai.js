@@ -474,13 +474,6 @@
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, data: j }; }); })
       .catch(function () { return { ok: false, offline: true }; });
   }
-  function sendKeyToServer(key) {
-    return safeFetch(apiUrl('/api/ai/key'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: key })
-    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, data: j }; }); })
-      .catch(function () { return { ok: false, offline: true }; });
-  }
   function activeModel(agentId) {
     var c=cfg(), profile=agentId&&AGENTS[agentId]?getAgent(agentId):null;
     var selected=profile&&profile.model&&profile.model!=='auto'?profile.model:(agentId==='daleel'?MODEL_REGISTRY[0].id:c.model);
