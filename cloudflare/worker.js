@@ -1,7 +1,7 @@
 /* Serve one verified immutable source revision. Pinning avoids stale/mixed branch
    responses while GitHub's raw-content edge caches propagate updates. */
 const STATIC_ORIGIN = 'https://raw.githubusercontent.com';
-const STATIC_BASE = '/Ahmad-full-stuck/the_perfect-ali-system/061dc107818068f66be38f27877e42b09e6136fd';
+const STATIC_BASE = '/Ahmad-full-stuck/the_perfect-ali-system/8571adb34d56f5dbd489e6aa9ffc1ad02b2159b7';
 const VAULT_ORIGIN = 'https://noor-secure.eva-store.workers.dev';
 const CLOUDFLARE_AI_MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8-fast';
 const AI_NEURON_DAILY_CAP = 8500; // keep a safety margin below Cloudflare's 10,000 free daily neurons
