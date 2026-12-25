@@ -20,8 +20,6 @@
   var internalKeys = new Set(['noor_dirty', 'noor_last_change', 'noor_unlocked'].concat(AI_KEYS));
   var syncTimer = null;
 
-  var syncTimer = null;
-
   function normalizedRevision(value) {
     if (typeof value !== 'number' && typeof value !== 'string') return null;
     if (typeof value === 'string' && !/^(0|[1-9]\d*)$/.test(value)) return null;
