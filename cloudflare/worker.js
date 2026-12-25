@@ -159,6 +159,34 @@ async function staticAsset(request) {
   };
   const extension = path.slice(path.lastIndexOf('.')).toLowerCase();
   if (contentTypes[extension]) responseHeaders.set('Content-Type', contentTypes[extension]);
+
+  /* raw.githubusercontent.com deliberately returns a sandboxing CSP
+     (default-src 'none'; style-src 'unsafe-inline'; sandbox). That policy
+     is appropriate for displaying source files on GitHub, not for serving
+     this application: it blocks the linked CSS, JavaScript, fonts and forms.
+     Never forward that upstream policy to the app. Replace it with a policy
+     that matches this same-origin app and its existing inline handlers. */
+  for (const name of [
+    'Content-Security-Policy',
+    'Content-Security-Policy-Report-Only',
+    'X-Content-Security-Policy',
+    'X-WebKit-CSP'
+  ]) {
+    responseHeaders.delete(name);
+  }
+  responseHeaders.set(
+    'Content-Security-Policy',
+    "default-src 'self' https: data: blob:; " +
+    "base-uri 'self'; object-src 'none'; frame-ancestors 'self'; " +
+    "form-action 'self' https:; " +
+    "script-src 'self' 'unsafe-inline'; " +
+    "style-src 'self' 'unsafe-inline'; " +
+    "font-src 'self' data: https:; " +
+    "img-src 'self' data: blob: https:; " +
+    "connect-src 'self' https: wss:; " +
+    "media-src 'self' blob: https:; worker-src 'self' blob:"
+  );
+
   responseHeaders.set('Cache-Control', 'no-store');
   responseHeaders.set('X-Content-Type-Options', 'nosniff');
   responseHeaders.set('X-Ribat-Edge', 'Cloudflare Worker');
