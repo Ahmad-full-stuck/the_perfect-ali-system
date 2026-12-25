@@ -715,8 +715,9 @@
       reason:'اقترحها المساعد بعد فهم طلبك؛ لا تُنفّذ قبل موافقتك.'});
   }
 
-  function executeToolCall(agentId,call,depth,ancestry) {
+  function executeToolCall(agentId,call,depth,ancestry,operationState) {
     depth=Number(depth||0); ancestry=Array.isArray(ancestry)?ancestry:[];
+    operationState=operationState||{delegatedTargets:[],proposalKeys:[]};
     var fn=call && call.function && call.function.name;
     var args;
     try { args=JSON.parse(call.function.arguments || '{}'); }
@@ -730,6 +731,9 @@
         if(!AGENTS[targetAgent]||targetAgent==='daleel'||targetAgent===agentId||ancestry.indexOf(targetAgent)>=0) throw new Error('مسار التفويض غير صالح أو قد يسبب حلقة بين المساعدين.');
         if(!getAgent(targetAgent).enabled) throw new Error('المساعد المطلوب متوقف حالياً.');
         if(!delegatedTask||delegatedTask.length<3) throw new Error('اكتب مهمة واضحة للمساعد المتخصص.');
+        if(operationState.delegatedTargets.indexOf(targetAgent)>=0) throw new Error('تم تفويض هذه المهمة إلى المساعد نفسه بالفعل في هذه الجولة؛ تجاهل التكرار.');
+        if(operationState.delegatedTargets.length>=3) throw new Error('بلغت هذه الجولة الحد الأقصى لعدد المساعدين المفوض إليهم.');
+        operationState.delegatedTargets.push(targetAgent);
         logActivity({agent:agentId,action:'تفويض إلى '+getAgent(targetAgent).name,status:'delegate',detail:'عمق '+(depth+1)});
         return chat(targetAgent,'[مهمة مفوضة من '+getAgent(agentId).name+']\n'+delegatedTask,{depth:depth+1,ancestry:ancestry.concat([agentId]),fromAgent:agentId})
           .then(function(result){
@@ -743,7 +747,10 @@
       }
       if (fn.indexOf('propose_')===0) {
         if ((AGENT_PROPOSAL_TOOLS[agentId] || []).indexOf(fn) < 0) throw new Error('هذه الأداة خارج اختصاص هذا المساعد.');
+        var proposalKey=fn+':'+JSON.stringify(args);
+        if(operationState.proposalKeys.indexOf(proposalKey)>=0) return Promise.resolve({ok:true,duplicate:true,message:'تم تجاهل اقتراح مكرر داخل الطلب نفسه.'});
         var result=proposalFromTool(agentId,fn,args);
+        if(result.ok&&result.proposal) operationState.proposalKeys.push(proposalKey);
         if (!result.ok) return Promise.resolve({ok:false,error:result.reason});
         if (result.already_done) return Promise.resolve({ok:true,already_done:true,message:'هذا السجل مكتمل بالفعل؛ لم يُنشأ تغيير جديد.'});
         return Promise.resolve({ok:true,requires_user_approval:true,proposal_id:result.proposal.id,label:result.proposal.label});
@@ -800,7 +807,7 @@
     var messages=buildMessages(target,userText,depth), selectedModel=activeModel(target);
     if(!selectedModel.ok) return Promise.resolve({ok:false,reason:selectedModel.reason,agent:target});
     var tools=selectedModel.model.tools?getToolDefinitions(target,depth):[];
-    var rounds=0,totalCalls=0,proposals=[];
+    var rounds=0,totalCalls=0,proposals=[],operationState={delegatedTargets:[],proposalKeys:[]};
     function loop(){
       return callLLM(messages,{agentId:target,tools:tools}).then(function(res){
         if(!res.ok) return res;
@@ -809,7 +816,7 @@
           messages.push({role:'assistant',content:res.content||null,tool_calls:calls.slice(0,6-totalCalls)});
           var current=calls.slice(0,6-totalCalls); totalCalls+=current.length; rounds++;
           return current.reduce(function(chain,call){return chain.then(function(){
-            return executeToolCall(target,call,depth,ancestry).then(function(result){
+            return executeToolCall(target,call,depth,ancestry,operationState).then(function(result){
               if(result&&result.proposal_id) proposals.push(result.proposal_id);
               if(result&&Array.isArray(result.proposals)) proposals=proposals.concat(result.proposals);
               messages.push({role:'tool',tool_call_id:call.id,name:call.function&&call.function.name||'',content:JSON.stringify(result)});
