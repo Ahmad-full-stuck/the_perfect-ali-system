@@ -3035,7 +3035,7 @@
         renderVision();
       });
     },
-    openHabit: saveHabit: saveHabit, archiveHabit: archiveHabit,
+    openHabit: openHabit, saveHabit: saveHabit, archiveHabit: archiveHabit,
     openBarrierHost: openBarrierHost, saveBarrierHost: saveBarrierHost,
     openBarrierTask: openBarrierTask, saveBarrierTask: saveBarrierTask,
     useBarrierTask: useBarrierTask, resetBarrierTask: resetBarrierTask,
