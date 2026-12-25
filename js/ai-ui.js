@@ -463,6 +463,7 @@
         '<button type="button" class="btn btn-sm" id="ai-key-send">إرسال إلى الخادم</button></div>' +
         '<p class="muted" id="ai-key-msg"></p></div>' +
         '<div class="field"><label>النموذج</label><select class="input" id="ai-model">' + models + '</select>' +
+        '<p class="noor-ai-model-help">للقراءة من سجلات رِباط واقتراح تنفيذ العمليات، اختر نموذجاً تظهر بجانبه عبارة «أدوات النظام». النموذج الافتراضي INTELLECT-4 مجاني ويدعم استدعاء الأدوات.</p>' +
         '<label class="noor-ai-paid"><input type="checkbox" id="ai-paid"' + (c.paidApproved ? ' checked' : '') + '>' +
         'أوافق صراحةً استخدام نموذج مدفوع (يُطبَّق فقط عند اختيار نموذج مدفوع)</label></div>' +
         '<div class="meta-line"><button type="button" class="btn btn-sm btn-ghost" id="ai-test">اختبار الاتصال</button>' +
