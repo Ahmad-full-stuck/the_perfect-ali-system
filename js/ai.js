@@ -783,7 +783,7 @@
       system+='\n\nدليل اختصاصات المساعدين المفعّلين (اختر منهم فقط عند التفويض):\n- '+directory.join('\n- ');
     }
     var specialistTask = AGENT_PROTOCOLS[agentId];
-    if (specialistTask) system += '\\n\\nمهمتك التشغيلية التخصصية: ' + specialistTask;
+    if (specialistTask) system += '\n\nمهمتك التشغيلية التخصصية: ' + specialistTask;
     return system;
   }
 
