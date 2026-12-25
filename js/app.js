@@ -122,7 +122,7 @@
     if (page === 'experiences') { state.journalView = 'experiences'; page = 'journal'; }
     state.page = page;
     document.body.dataset.page = page;
-    $('.nav-item').forEach(function (b) {
+    $$('.nav-item').forEach(function (b) {
       var on = b.dataset.page === page;
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
