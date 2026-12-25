@@ -30,8 +30,10 @@
     btn.type = 'button';
     btn.setAttribute('aria-label', 'المساعدون الشخصيون');
     btn.setAttribute('aria-expanded', 'false');
-    btn.innerHTML = '<span class="ai-fab-ic" aria-hidden="true">✦</span><span class="ai-fab-label">المساعد</span>';
-    btn.addEventListener('click', function () { toggleChat(); });
+    btn.innerHTML = '<span class="ai-fab-ic" aria-hidden="true">+</span><span class="ai-fab-label">المساعدون</span>';
+    btn.addEventListener('click', function () {
+      if (global.NoorApp && global.NoorApp.go) global.NoorApp.go('assistants');
+    });
     wrap.appendChild(btn);
   }
 
@@ -54,7 +56,7 @@
   }
 
   function agentOptions() {
-    var ids = ['auto'].concat(Object.keys(AI.AGENTS));
+    var ids = ['auto'].concat(Object.keys(AI.AGENTS).filter(function (id) { return id !== 'daleel' && AI.getAgent(id).enabled; }));
     return ids.map(function (id) {
       var a = id === 'auto'
         ? { name: 'التوجيه التلقائي (الدليل)', desc: 'يختار المساعد الأنسب لطلبك' }
@@ -67,6 +69,7 @@
   function renderChat() {
     var el = document.getElementById('noorAiChat');
     if (!el) return;
+    if (chatState.agent !== 'auto' && (!AI.AGENTS[chatState.agent] || !AI.getAgent(chatState.agent).enabled)) chatState.agent = 'auto';
     var agentId = chatState.agent === 'auto' ? null : chatState.agent;
     var msgs = agentId ? AI.getMessages(agentId) : [];
     var proposals = AI.getProposals('pending');
@@ -170,6 +173,86 @@
         b.scrollTop = b.scrollHeight;
       }
     });
+  }
+
+  function openChatForAgent(agentId) {
+    if (!AI || !AI.AGENTS[agentId] || !AI.getAgent(agentId).enabled) {
+      toastLocal('فعّل المساعد أولاً من بطاقته.');
+      return;
+    }
+    chatState.agent = agentId;
+    chatState.open = true;
+    ensureChat();
+    renderChat();
+    var fab = document.getElementById('noorAiFab');
+    if (fab) fab.setAttribute('aria-expanded', 'true');
+    var input = document.getElementById('noorAiInput');
+    if (input) input.focus();
+  }
+
+  function renderAssistantsPage() {
+    if (!AI) return;
+    var content = document.getElementById('content');
+    if (!content) return;
+    var ids = Object.keys(AI.AGENTS).filter(function (id) { return id !== 'daleel'; });
+    var marks = { amin:'ش', sadeed:'م', mubin:'ك', azm:'خ', baseer:'ب', nasih:'ن', rasekh:'ع', bayan:'ق', mupayyan:'ت', hafiz:'ذ', mummahhis:'د' };
+    var cards = ids.map(function (id) {
+      var a = AI.getAgent(id);
+      return '<article class="noor-agent-card' + (a.enabled ? '' : ' is-disabled') + '" data-agent-card="' + esc(id) + '">' +
+        '<div class="noor-agent-card-top"><span class="noor-agent-mark" aria-hidden="true">' + (marks[id] || 'م') + '</span>' +
+        '<label class="noor-agent-switch"><input type="checkbox" data-agent-enabled="' + esc(id) + '"' + (a.enabled ? ' checked' : '') + '>' +
+        '<span class="noor-agent-switch-ui"></span><span class="sr-only">تفعيل ' + esc(a.name) + '</span></label></div>' +
+        '<h3>' + esc(a.name) + '</h3><p>' + esc(a.desc || a.role) + '</p>' +
+        '<div class="noor-agent-card-actions"><button type="button" class="btn btn-sm" data-agent-chat="' + esc(id) + '"' + (a.enabled ? '' : ' disabled') + '>المحادثة</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" data-agent-edit="' + esc(id) + '">تخصيص</button></div></article>';
+    }).join('');
+    content.innerHTML = '<div class="page-head"><div><h2 class="page-title">المساعد الشخصي</h2>' +
+      '<p class="page-sub">مساعدون متخصصون؛ لكل مساعد إعداداته ومفتاح تشغيل مستقل.</p></div>' +
+      '<button type="button" class="btn btn-ghost" id="noor-agent-settings">إعدادات الاتصال</button></div>' +
+      '<div class="noor-agents-intro"><strong>الدليل</strong><span>الموجّه الداخلي يختار المساعد المناسب تلقائياً، ولا يحتاج إلى مفتاح تشغيل مستقل.</span></div>' +
+      '<div class="noor-agents-grid">' + cards + '</div>';
+    content.querySelectorAll('[data-agent-enabled]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        var id = input.dataset.agentEnabled, enabled = input.checked;
+        AI.setAgentEnabled(id, enabled);
+        var card = input.closest('[data-agent-card]');
+        if (card) card.classList.toggle('is-disabled', !enabled);
+        var chat = card && card.querySelector('[data-agent-chat]');
+        if (chat) chat.disabled = !enabled;
+        renderChat();
+        if (id === 'nasih' && enabled) AI.refreshAdvice(true).then(function () { injectAdvisor(true); });
+      });
+    });
+    content.querySelectorAll('[data-agent-chat]').forEach(function (button) {
+      button.addEventListener('click', function () { openChatForAgent(button.dataset.agentChat); });
+    });
+    content.querySelectorAll('[data-agent-edit]').forEach(function (button) {
+      button.addEventListener('click', function () { openAgentEditor(button.dataset.agentEdit); });
+    });
+    var settings = document.getElementById('noor-agent-settings');
+    if (settings) settings.addEventListener('click', function () {
+      if (global.NoorApp && global.NoorApp.openSettings) global.NoorApp.openSettings();
+    });
+  }
+
+  function openAgentEditor(id) {
+    if (!AI || !AI.AGENTS[id]) return;
+    var a = AI.getAgent(id);
+    var models = AI.MODEL_REGISTRY.map(function (m) {
+      return '<option value="' + esc(m.id) + '"' + (a.model === m.id ? ' selected' : '') + '>' +
+        esc(m.label) + (m.free ? ' — مجاني' : ' — مدفوع') + '</option>';
+    }).join('');
+    var tools = AI.TOOLS.map(function (tool, i) {
+      return '<label class="noor-agent-tool"><input type="checkbox" data-agent-tool="' + i + '"' +
+        (a.tools.indexOf(tool) >= 0 ? ' checked' : '') + '> ' + esc(tool) + '</label>';
+    }).join('');
+    var delegates = Object.keys(AI.DELEGATE_POLICIES).map(function (key) {
+      return '<option value="' + esc(key) + '"' + (a.delegate === key ? ' selected' : '') + '>' +
+        esc(AI.DELEGATE_POLICIES[key]) + '</option>';
+    }).join('');
+    if (global.NoorApp && global.NoorApp.openAgentEditorModal) {
+      global.NoorApp.openAgentEditorModal(id, a, models, tools, delegates);
+    }
   }
 
   function toggleChat() {
@@ -552,6 +635,12 @@
     ensureFab();
     ensureChat();
     patchSettings();
+    global.NoorAIUI = {
+      renderAssistantsPage: renderAssistantsPage,
+      openChatForAgent: openChatForAgent,
+      openAgentEditor: openAgentEditor,
+      toggleChat: toggleChat
+    };
 
     /* حقن بطاقة ناصح عند أي إعادة رسم للمحتوى */
     var content = document.getElementById('content');
